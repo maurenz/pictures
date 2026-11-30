@@ -1823,7 +1823,7 @@ class AlbumAnsicht {
     } else {
       statusFarbe(this.dunkel);
       this.el.style.transition = 'transform 380ms cubic-bezier(.3,1.4,.5,1), opacity 300ms ease';
-      this.el.style.transform = '';
+      this.el.style.transform = 'translateY(0)';
       this.el.style.opacity = '';
     }
   }
@@ -1893,11 +1893,21 @@ function albumOeffnen(nr, fotoNr) {
   document.title = `${a.titel} · ${document.body.dataset.titel}`;
   if (wechsel || ruhig()) { statusFarbe(album.dunkel); return; }
   // dunkler Seitenhintergrund erst, wenn das Album ganz oben ist (sonst wird die Übersicht dahinter schwarz)
-  album.el.classList.add('rein');
-  album.el.addEventListener('animationend', () => {
-    album.el.classList.remove('rein');
+  // per Übergang statt CSS-Animation: am Ende bleibt die Ebene bestehen (kein Neuzeichnen, kein Aufblitzen)
+  const el = album.el;
+  el.style.transform = 'translateY(100%)';
+  void el.offsetHeight;
+  el.style.transition = 'transform 420ms cubic-bezier(.16,1,.3,1)';
+  el.style.transform = 'translateY(0)';
+  const fertig = e => {
+    if (e && (e.target !== el || e.propertyName !== 'transform')) return;
+    el.removeEventListener('transitionend', fertig);
+    clearTimeout(notfall);
+    el.style.transition = '';
     if (app.album === album) statusFarbe(album.dunkel);
-  }, { once: true });
+  };
+  const notfall = setTimeout(fertig, 600);
+  el.addEventListener('transitionend', fertig);
 }
 
 async function vorschauOeffnen(nr) {

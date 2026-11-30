@@ -261,6 +261,7 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 .album {
   position: fixed; inset: 0; z-index: 50;
   display: flex; flex-direction: column;
+  will-change: transform; /* eigene Ebene: Ein- und Ausfahren ohne Aufblitzen */
   background: var(--weiss); color: var(--schwarz);
   transition: background .5s ease, color .5s ease;
   --fg: var(--schwarz); --sub: var(--grau); --peek: var(--hellgrau); --balken: #c2c2c2; --strich: #a8a8a8; --box: var(--weiss);
@@ -338,8 +339,6 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 @keyframes rollen-auf { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rollen-ab { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* Album öffnen: von unten hereinschieben */
-.album.rein { animation: blatt .42s var(--aus) both; }
 
 /* ---------- Desktop ---------- */
 @media (min-width: 960px) {
