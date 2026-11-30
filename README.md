@@ -7,8 +7,8 @@ Private Fotowebsite mit Zeitstrahl, Globus und Kontaktbogen sowie einer schlanke
 | Pfad | Inhalt |
 |---|---|
 | `website/` | Alles, was auf den Webspace kommt (fertig gebaut) |
-| `website/admin/` | Verwaltung (PHP) |
-| `src/` | Quellcode für `website/assets/app.*` und `website/admin/admin.*` |
+| `website/admin/` | Verwaltung: Server (PHP); die Oberfläche steckt in den Einstellungen der Website |
+| `src/` | Quellcode für `website/assets/app.*` und `website/assets/verwaltung.*` |
 | `tools/geo.mjs` | Erzeugt die Kartendaten in `website/assets/geo/` |
 | `.github/workflows/website.yml` | Lädt `website/` automatisch per FTP hoch |
 

@@ -9,14 +9,20 @@ die Wartung. Details zur Bedienung stehen in `ANLEITUNG.md`, zum Hochladen in `R
 
 Ein privates Foto-Portfolio („Pictures“) einer einzelnen Person. Deutsch, mobile first, schwarz auf viel Weiß,
 Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noindex` überall. Ansichten: Globus
-(Startansicht), Zeitstrahl, Kontaktbogen, Albumansicht; dazu eine Verwaltung unter `/admin/`.
+(Startansicht), Zeitstrahl, Kontaktbogen, Albumansicht; dazu die Verwaltung als Unterseiten der Einstellungen (`#/einstellungen/…`).
 
 ## Ecksteine der Architektur (nicht leichtfertig ändern)
 
 1. **Öffentliche Seite ist statisch.** `website/index.html` + `assets/app.js` + `assets/app.css` lesen nur
    `data/site.json` (bzw. bei Freigabelinks `data/f/<schlüssel>.json`) und die Bilder aus `media/`. Kein PHP im
    öffentlichen Teil. Das hält die Angriffsfläche klein und die Seite schnell.
-2. **Verwaltung = PHP ohne Datenbank.** `website/admin/api.php` + `lib.php`. Daten liegen in `storage/db.json`
+2. **Verwaltung = PHP ohne Datenbank.** Server: `website/admin/api.php` + `lib.php`. Oberfläche: `src/verwaltung.js`
+   (+ `verwaltung.css`, alle Regeln unter `.vw` eingegrenzt) → `assets/verwaltung.*`, wird von der Website erst beim
+   Öffnen einer Verwaltungsseite nachgeladen (`verwaltungLaden`, `window.Verwaltung.zeigen(ziel, {seite, nr})`,
+   `verlassen()` sichert/fragt bei ungespeicherten Änderungen). Unterseiten (`UNTERSEITEN` in `app.js`):
+   alben, reisen (heißt „Routen“), freigaben, konto, ueber, impressum, datenschutz (Tiefe 1), album/<nr|neu>,
+   reise/<nr|neu> (Tiefe 2, ohne Leiste). Tiefer = von rechts herein, zurück = nach rechts hinaus. `/admin/` leitet
+   nur noch auf `#/einstellungen/alben` weiter; eine eigene Verwaltungsseite gibt es nicht mehr. Daten liegen in `storage/db.json`
    (Dateisperre `flock`, atomares Schreiben, 14 Tagessicherungen in `storage/backup/`). Jede Änderung exportiert
    `data/site.json` und die Freigabe-Dateien neu (`exportieren()` in `lib.php`). SQLite war angedacht, ist aber
    bewusst noch nicht umgesetzt.
@@ -74,7 +80,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 
 ## Bauen, testen, veröffentlichen
 
-- `npm ci` und `./build.sh` → schreibt `website/assets/app.*` und `website/admin/admin.*` (esbuild, ES2020).
+- `npm ci` und `./build.sh` → schreibt `website/assets/app.*` und `website/assets/verwaltung.*` (esbuild, ES2020).
   Quellen in `src/`. Nie die gebauten Dateien direkt bearbeiten.
 - Cache: `index.html` verweist auf `?v=dev`; der Workflow ersetzt das durch den Commit-Hash.
 - Push auf `main` = sofort live. Vorher lokal prüfen, z. B. PHP-Testserver:

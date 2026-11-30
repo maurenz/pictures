@@ -1,4 +1,4 @@
-/* Foto-Portfolio · Verwaltung */
+/* Foto-Portfolio · Verwaltung – wird von der Website in den Einstellungen nachgeladen (Unterseiten) */
 import { geoOrthographic, geoPath } from 'd3-geo';
 import { feature, merge } from 'topojson-client';
 import { exifLesen } from './exif.js';
@@ -8,7 +8,7 @@ const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 const TYP_NAME = { ort: 'Ort', region: 'Region', land: 'Land' };
 const STATUS_NAME = { entwurf: 'Entwurf', link: 'Mit Link', online: 'Online' };
 const VERKEHR_NAME = { '': '–', flug: 'Flug', zug: 'Zug', auto: 'Auto', faehre: 'Fähre', bus: 'Bus', rad: 'Rad', fuss: 'Zu Fuß' };
-const ZIEL = 4096; // längste Kante beim Hochladen (Server erzeugt daraus Zoom- und Anzeigestufen)
+const KANTE = 4096; // längste Kante beim Hochladen (Server erzeugt daraus Zoom- und Anzeigestufen)
 
 const S = 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
 const ICON = {
@@ -36,7 +36,6 @@ function h(tag, attrs = {}, ...kinder) {
   return el;
 }
 const pad = (n, l) => String(n).padStart(l, '0');
-const $app = () => document.getElementById('app');
 let CSRF = '';
 let STAND = { alben: [], einstellungen: {} };
 let ungespeichert = false;
@@ -48,7 +47,7 @@ class ApiFehler extends Error {
 }
 
 async function api(aktion, { daten, methode, query } = {}) {
-  const url = `api.php?aktion=${aktion}${query ? `&${new URLSearchParams(query)}` : ''}`;
+  const url = `admin/api.php?aktion=${aktion}${query ? `&${new URLSearchParams(query)}` : ''}`;
   const opt = { method: methode || (daten ? 'POST' : 'GET'), headers: { 'X-CSRF': CSRF }, credentials: 'same-origin', cache: 'no-store' };
   if (daten) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(daten); }
   let r;
@@ -56,7 +55,7 @@ async function api(aktion, { daten, methode, query } = {}) {
   let j = null;
   try { j = await r.json(); } catch { /* leer */ }
   if (!r.ok || !j || !j.ok) {
-    if (r.status === 401) { setTimeout(start, 50); }
+    if (r.status === 401) { setTimeout(() => zeigen(ZIEL, AKTUELL), 50); }
     throw new ApiFehler((j && j.fehler) || `Fehler ${r.status}`, r.status);
   }
   return j;
@@ -70,7 +69,7 @@ function hochladenEinmal(nr, blob, exif, kennung, fortschritt) {
     fd.append('kennung', JSON.stringify(kennung));
     fd.append('bild', blob, 'bild.jpg');
     const x = new XMLHttpRequest();
-    x.open('POST', 'api.php?aktion=foto_hochladen');
+    x.open('POST', 'admin/api.php?aktion=foto_hochladen');
     x.setRequestHeader('X-CSRF', CSRF);
     x.upload.onprogress = e => { if (e.lengthComputable) fortschritt(e.loaded / e.total); };
     x.onload = () => {
@@ -141,7 +140,7 @@ async function dekodieren(datei) {
 
 async function verkleinern(datei) {
   const d = await dekodieren(datei);
-  const f = Math.min(1, ZIEL / Math.max(d.w, d.h));
+  const f = Math.min(1, KANTE / Math.max(d.w, d.h));
   const zw = Math.round(d.w * f), zh = Math.round(d.h * f);
   let quelle = d.quelle, qw = d.w, qh = d.h;
   const leinwaende = [];
@@ -172,7 +171,7 @@ async function verkleinern(datei) {
 let WELT = null;
 async function welt() {
   if (WELT) return WELT;
-  const t = await (await fetch('../assets/geo/laender.json')).json();
+  const t = await (await fetch('assets/geo/laender.json')).json();
   WELT = merge(t, t.objects.countries.geometries);
   return WELT;
 }
@@ -201,8 +200,9 @@ function karte(ort) {
 /* ---------- Ansichten ---------- */
 
 function seite(...inhalt) {
-  $app().replaceChildren(...inhalt);
-  window.scrollTo(0, 0);
+  if (!ZIEL) return;
+  ZIEL.replaceChildren(...inhalt.filter(Boolean));
+  if (ZIEL.parentNode) ZIEL.parentNode.scrollTop = 0;
 }
 
 function feld(label, eingabe, zusatz) {
@@ -227,8 +227,7 @@ function einrichtenAnsicht() {
       besitzerMerken(r.besitzer);
       CSRF = r.csrf;
       meldung('Verwaltung eingerichtet.');
-      location.hash = '#/';
-      start();
+      zeigen(ZIEL, AKTUELL);
     } catch (err) { meldung(err.message, 'fehler'); }
   };
   seite(h('form', { class: 'login', onsubmit: los },
@@ -251,36 +250,28 @@ function loginAnsicht() {
       const r = await api('anmelden', { daten: { email: email.value, passwort: pw.value } });
       besitzerMerken(r.besitzer);
       CSRF = r.csrf;
-      start();
+      zeigen(ZIEL, AKTUELL);
     } catch (err) { meldung(err.message, 'fehler'); pw.select(); }
   };
   seite(h('form', { class: 'login', onsubmit: los },
-    h('p', { class: 'kicker', text: 'Verwaltung' }),
     h('h1', { text: 'Anmelden' }),
+    h('p', { class: 'hinweis', text: 'Bitte erneut anmelden, um fortzufahren.' }),
     feld('E-Mail', email, 'falls hinterlegt'),
     feld('Passwort', pw),
     h('button', { type: 'submit', class: 'knopf voll', text: 'Anmelden' })));
   email.focus();
 }
 
-function navigation(aktiv) {
-  return h('nav', { class: 'unten', 'aria-label': 'Verwaltung' },
-    h('a', { href: '#/', 'aria-current': aktiv === 'alben' ? 'page' : null, text: 'Alben' }),
-    h('a', { href: '#/reisen', 'aria-current': aktiv === 'reisen' ? 'page' : null, text: 'Reisen' }),
-    h('a', { href: '#/freigaben', 'aria-current': aktiv === 'freigaben' ? 'page' : null, text: 'Freigaben' }),
-    h('a', { href: '#/einstellungen', 'aria-current': aktiv === 'einstellungen' ? 'page' : null, text: 'Einstellungen' }),
-    // in der Web-App vom Home-Bildschirm im selben Fenster bleiben (ein neues Fenster wäre Safari ohne Anmeldung)
-    h('a', { href: '../', target: imApp() ? null : '_blank', rel: 'noopener', text: imApp() ? 'Website' : 'Website ↗' }));
-}
+function navigation() { return null; }
 
 async function listeAnsicht() {
   try { const d = await api('daten'); STAND = d; } catch { /* mit vorhandenem Stand */ }
   const pos = new Map((STAND.reihenfolge || []).map((nr, i) => [nr, i]));
   const alben = [...STAND.alben].sort((a, b) => (pos.has(a.nr) && pos.has(b.nr) ? pos.get(b.nr) - pos.get(a.nr) : (b.jahr - a.jahr) || (b.monat - a.monat) || (b.nr - a.nr)));
   const liste = h('div', { class: 'liste' });
-  if (!alben.length) liste.append(h('p', { class: 'leer', text: 'Noch keine Alben. Lege das erste an.' }));
+  if (!alben.length) liste.append(h('p', { class: 'vw-leer', text: 'Noch keine Alben. Lege das erste an.' }));
   for (const a of alben) {
-    liste.append(h('a', { class: 'zeile', href: `#/album/${a.nr}` },
+    liste.append(h('a', { class: 'zeile', href: `#/einstellungen/album/${a.nr}` },
       h('span', { class: 'nr zahl', text: nummerText(a.nr) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: a.titel }),
@@ -288,9 +279,8 @@ async function listeAnsicht() {
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) })));
   }
   seite(
-    h('header', { class: 'kopf' },
-      h('p', { class: 'kicker', text: 'Verwaltung' }),
-      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Alben' }), h('a', { class: 'knopf', href: '#/album/neu', text: '+ Neues Album' }))),
+    h('header', { class: 'vw-kopf' },
+      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Alben' }), h('a', { class: 'knopf', href: '#/einstellungen/album/neu', text: '+ Neues Album' }))),
     liste,
     navigation('alben'));
 }
@@ -307,7 +297,7 @@ function statusText(a) {
 
 function albumAnsicht(nr) {
   const vorhanden = nr ? STAND.alben.find(a => a.nr === nr) : null;
-  if (nr && !vorhanden) { location.hash = '#/'; return; }
+  if (nr && !vorhanden) { location.hash = '#/einstellungen/alben'; return; }
   const jetzt = new Date();
   const a = vorhanden ? structuredClone(vorhanden) : { nr: null, titel: '', ort: null, monat: jetzt.getMonth() + 1, jahr: jetzt.getFullYear(), text: '', status: 'entwurf', fotos: [], titelbild: null };
   ungespeichert = false;
@@ -418,7 +408,7 @@ function albumAnsicht(nr) {
       } catch (err) { meldung(err.message, 'fehler'); }
     });
     return h('div', { class: 'kachel', 'data-nr': f.nr },
-      h('img', { src: `../media/${a.nr}/${pad(f.nr, 3)}-400.${f.ext}`, alt: '', loading: 'lazy', draggable: 'false' }),
+      h('img', { src: `media/${a.nr}/${pad(f.nr, 3)}-400.${f.ext}`, alt: '', loading: 'lazy', draggable: 'false' }),
       h('span', { class: 'k-nr zahl', text: pad(k + 1, 3) }),
       h('span', { class: 'k-griff', 'aria-hidden': 'true', icon: 'griff' }),
       loeschen);
@@ -528,7 +518,7 @@ function albumAnsicht(nr) {
       syncStand(r.album);
       ungespeichert = false;
       if (a.ort && !a.ort.regionen) regionenNachtragen();
-      if (neu) { meldung('Album erstellt.'); location.hash = `#/album/${r.album.nr}`; return true; }
+      if (neu) { meldung('Album erstellt.'); location.replace(`#/einstellungen/album/${r.album.nr}`); return true; }
       try { STAND.nummern = (await api('daten')).nummern; } catch { /* egal */ }
       standZeigen();
       if (r.album.status === 'online' && !warOnline && !r.album.fotos.length) meldung('Hinweis: Ohne Fotos erscheint das Album nicht auf der Website.');
@@ -543,7 +533,7 @@ function albumAnsicht(nr) {
   vorschauKnopf.addEventListener('click', async () => {
     if (ungespeichert && !(await speichern())) return;
     // im selben Fenster: der Zurück-Pfeil der Vorschau führt wieder hierher
-    location.href = `../#/vorschau/${a.nr}`;
+    location.hash = `#/vorschau/${a.nr}`;
   });
 
   /* Löschen */
@@ -556,14 +546,12 @@ function albumAnsicht(nr) {
       STAND.alben = STAND.alben.filter(x => x.nr !== a.nr);
       ungespeichert = false;
       meldung('Album gelöscht.');
-      location.hash = '#/';
+      location.hash = '#/einstellungen/alben';
     } catch (err) { meldung(err.message, 'fehler'); }
   });
 
   seite(
-    h('header', { class: 'kopf schmal' },
-      h('a', { class: 'zurueck', href: '#/' }, h('span', { icon: 'links' }), h('span', { text: 'Alben' })),
-      standEl),
+    h('header', { class: 'vw-kopf schmal' }, standEl),
     h('form', { class: 'formular', onsubmit: e => e.preventDefault() },
       ueberschrift,
       feld('Titel', titel),
@@ -573,7 +561,7 @@ function albumAnsicht(nr) {
       statusFeld,
       fotoBereich,
       loeschKnopf),
-    h('div', { class: 'leiste' }, a.nr ? vorschauKnopf : erstellenKnopf));
+    h('div', { class: 'vw-leiste' }, a.nr ? vorschauKnopf : erstellenKnopf));
   ortEingabe.id = 'ortfeld';
   if (!vorhanden) titel.focus();
 }
@@ -623,7 +611,7 @@ function sortierbar(raster, fertig) {
 /* ---------- Freigaben: geheime Links zur ganzen Website mit zusätzlichen Alben ---------- */
 
 function freigabeUrl(f) {
-  const basis = location.href.replace(/admin\/.*$/, '');
+  const basis = location.href.replace(/[?#].*$/, '');
   return `${basis}?f=${f.token}`;
 }
 
@@ -724,8 +712,7 @@ async function freigabenAnsicht() {
   if (!freigaben.length) hinweise.push(h('p', { class: 'hinweis', text: 'Ein Link öffnet die ganze Website und zeigt zusätzlich die hier angehakten Alben – zum Beispiel für Familie oder Freunde.' }));
 
   seite(
-    h('header', { class: 'kopf' },
-      h('p', { class: 'kicker', text: 'Verwaltung' }),
+    h('header', { class: 'vw-kopf' },
       h('div', { class: 'kopfzeile' }, h('h1', { text: 'Freigaben' }), knopf('+ Neuer Link', neu))),
     h('div', { class: 'freigaben' },
       h('div', { class: 'f-scroll' }, tabelle),
@@ -758,28 +745,26 @@ function einstellungenAnsicht() {
   const emailSpeichern = async () => {
     try { const r = await api('email', { daten: { email: emailNeu.value, passwort: emailPw.value } }); STAND.email = r.email; emailPw.value = ''; meldung(r.email ? 'Anmelde-E-Mail gespeichert.' : 'Anmeldung jetzt ohne E-Mail.'); } catch (err) { meldung(err.message, 'fehler'); }
   };
-  const abmelden = async () => { try { await api('abmelden', { daten: {} }); } catch { /* egal */ } besitzerMerken(null); start(); };
   seite(
-    h('header', { class: 'kopf' }, h('p', { class: 'kicker', text: 'Verwaltung' }), h('h1', { text: 'Einstellungen' })),
+    h('header', { class: 'vw-kopf' }, h('h1', { text: 'Konto' })),
     h('form', { class: 'formular', onsubmit: ev => ev.preventDefault() },
-      feld('Über mich', ueber),
-      feld('Kontakt-E-Mail', kontakt, 'optional, erscheint auf „Über mich“'),
-      feld('Impressum', impressum),
-      feld('Datenschutzerklärung', datenschutz),
-      h('p', { class: 'hinweis', text: 'Platzhalter in eckigen Klammern [ ] bitte ersetzen. Die Vorlagen sind keine Rechtsberatung.' }),
-      knopf('Texte speichern', speichern, 'knopf voll'),
+      h('h2', { class: 'label', text: 'Anmelde-E-Mail' }),
+      h('p', { class: 'hinweis', text: 'Mit dieser Adresse und dem Passwort meldest du dich an. Leer lassen, um nur mit dem Passwort anzumelden.' }),
+      feld('E-Mail', emailNeu),
+      feld('Passwort zur Bestätigung', emailPw),
+      knopf('E-Mail speichern', emailSpeichern),
       h('h2', { class: 'label abstand', text: 'Passwort ändern' }),
       feld('Bisheriges Passwort', alt),
       feld('Neues Passwort', neu, 'mindestens 10 Zeichen'),
       feld('Neues Passwort wiederholen', neu2),
       knopf('Passwort ändern', pwAendern),
-      h('h2', { class: 'label abstand', text: 'Anmelde-E-Mail' }),
-      h('p', { class: 'hinweis', text: 'Mit dieser Adresse und dem Passwort meldest du dich auf der Website und hier an. Leer lassen, um nur mit dem Passwort anzumelden.' }),
-      feld('E-Mail', emailNeu),
-      feld('Passwort zur Bestätigung', emailPw),
-      knopf('E-Mail speichern', emailSpeichern),
-      h('h2', { class: 'label abstand', text: 'Sitzung' }),
-      knopf('Abmelden', abmelden)),
+      h('h2', { class: 'label abstand', text: 'Texte der Infoseiten' }),
+      feld('Über mich', ueber),
+      feld('Kontakt-E-Mail', kontakt, 'optional, erscheint auf „Über mich“'),
+      feld('Impressum', impressum),
+      feld('Datenschutzerklärung', datenschutz),
+      h('p', { class: 'hinweis', text: 'Platzhalter in eckigen Klammern [ ] bitte ersetzen. Die Vorlagen sind keine Rechtsberatung.' }),
+      knopf('Texte speichern', speichern, 'knopf voll')),
     navigation('einstellungen'));
 }
 
@@ -798,11 +783,11 @@ async function reisenAnsicht() {
   const heute = new Date().toISOString().slice(0, 10);
   const reisen = [...(STAND.reisen || [])].sort((a, b) => (reiseDaten(b)[0] || '9999').localeCompare(reiseDaten(a)[0] || '9999') || b.nr - a.nr);
   const liste = h('div', { class: 'liste' });
-  if (!reisen.length) liste.append(h('p', { class: 'leer', text: 'Noch keine Reisen. Lege die erste an – geplant oder nachträglich.' }));
+  if (!reisen.length) liste.append(h('p', { class: 'vw-leer', text: 'Noch keine Routen. Lege die erste an – geplant oder nachträglich.' }));
   for (const r of reisen) {
     const start = reiseDaten(r)[0];
     const geplant = start && start > heute;
-    liste.append(h('a', { class: 'zeile', href: `#/reise/${r.nr}` },
+    liste.append(h('a', { class: 'zeile', href: `#/einstellungen/reise/${r.nr}` },
       h('span', { class: 'nr zahl', text: pad(r.nr, 2) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: r.titel }),
@@ -810,9 +795,8 @@ async function reisenAnsicht() {
       h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' })));
   }
   seite(
-    h('header', { class: 'kopf' },
-      h('p', { class: 'kicker', text: 'Verwaltung' }),
-      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Reisen' }), h('a', { class: 'knopf', href: '#/reise/neu', text: '+ Neue Reise' }))),
+    h('header', { class: 'vw-kopf' },
+      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Routen' }), h('a', { class: 'knopf', href: '#/einstellungen/reise/neu', text: '+ Neue Route' }))),
     liste,
     navigation('reisen'));
 }
@@ -854,15 +838,15 @@ function ortFeld(ort, waehlen) {
 
 function reiseAnsicht(nr) {
   const vorhanden = nr ? (STAND.reisen || []).find(r => r.nr === nr) : null;
-  if (nr && !vorhanden) { location.hash = '#/reisen'; return; }
+  if (nr && !vorhanden) { location.hash = '#/einstellungen/reisen'; return; }
   const r = vorhanden ? structuredClone(vorhanden) : { nr: null, titel: '', text: '', status: 'entwurf', stopps: [] };
   ungespeichert = false;
   const geaendert = () => { ungespeichert = true; standEl.textContent = 'Nicht gespeichert'; };
-  const standEl = h('span', { class: 'album-nr', text: r.nr ? `Reise ${pad(r.nr, 2)}` : 'Neue Reise' });
+  const standEl = h('span', { class: 'album-nr', text: r.nr ? `Route ${pad(r.nr, 2)}` : 'Neue Route' });
 
-  const ueberschrift = h('h1', { text: r.titel || 'Neue Reise' });
-  const titel = h('input', { type: 'text', maxlength: '80', value: r.titel, oninput: () => { r.titel = titel.value; ueberschrift.textContent = titel.value || 'Neue Reise'; geaendert(); } });
-  const text = h('textarea', { rows: '2', maxlength: '1200', placeholder: 'Optional: ein, zwei Sätze zur Reise', oninput: () => { r.text = text.value; geaendert(); } });
+  const ueberschrift = h('h1', { text: r.titel || 'Neue Route' });
+  const titel = h('input', { type: 'text', maxlength: '80', value: r.titel, oninput: () => { r.titel = titel.value; ueberschrift.textContent = titel.value || 'Neue Route'; geaendert(); } });
+  const text = h('textarea', { rows: '2', maxlength: '1200', placeholder: 'Optional: ein, zwei Sätze zur Route', oninput: () => { r.text = text.value; geaendert(); } });
   text.value = r.text || '';
   const statusFeld = h('fieldset', { class: 'segment-feld' }, h('legend', { text: 'Status' }), h('div', { class: 'segment' },
     ...['entwurf', 'online'].map(st => h('label', { class: r.status === st ? 'an' : '' },
@@ -930,22 +914,20 @@ function reiseAnsicht(nr) {
       const i = liste.findIndex(x => x.nr === r.nr);
       if (i >= 0) liste[i] = structuredClone(antwort.reise); else liste.push(structuredClone(antwort.reise));
       ungespeichert = false;
-      standEl.textContent = `Reise ${pad(r.nr, 2)} · gespeichert`;
-      meldung(ohneOrt ? `Gespeichert. ${ohneOrt} Stopp${ohneOrt === 1 ? '' : 's'} ohne Ort wurde${ohneOrt === 1 ? '' : 'n'} weggelassen.` : 'Reise gespeichert.');
-      if (neu) location.replace(`#/reise/${r.nr}`);
+      standEl.textContent = `Route ${pad(r.nr, 2)} · gespeichert`;
+      meldung(ohneOrt ? `Gespeichert. ${ohneOrt} Stopp${ohneOrt === 1 ? '' : 's'} ohne Ort wurde${ohneOrt === 1 ? '' : 'n'} weggelassen.` : 'Route gespeichert.');
+      if (neu) location.replace(`#/einstellungen/reise/${r.nr}`);
       else zeichnen();
     } catch (err) { meldung(err.message, 'fehler'); }
   };
   let loeschenBereit = false;
-  const loeschenKnopf = h('button', { type: 'button', class: 'link gefahr', text: 'Reise löschen', onclick: async () => {
-    if (!loeschenBereit) { loeschenBereit = true; loeschenKnopf.textContent = 'Wirklich löschen? Nochmals tippen'; setTimeout(() => { loeschenBereit = false; loeschenKnopf.textContent = 'Reise löschen'; }, 4000); return; }
-    try { await api('reise_loeschen', { daten: { nr: r.nr } }); STAND.reisen = (STAND.reisen || []).filter(x => x.nr !== r.nr); ungespeichert = false; meldung('Reise gelöscht.'); location.hash = '#/reisen'; } catch (err) { meldung(err.message, 'fehler'); }
+  const loeschenKnopf = h('button', { type: 'button', class: 'link gefahr', text: 'Route löschen', onclick: async () => {
+    if (!loeschenBereit) { loeschenBereit = true; loeschenKnopf.textContent = 'Wirklich löschen? Nochmals tippen'; setTimeout(() => { loeschenBereit = false; loeschenKnopf.textContent = 'Route löschen'; }, 4000); return; }
+    try { await api('reise_loeschen', { daten: { nr: r.nr } }); STAND.reisen = (STAND.reisen || []).filter(x => x.nr !== r.nr); ungespeichert = false; meldung('Route gelöscht.'); location.hash = '#/einstellungen/reisen'; } catch (err) { meldung(err.message, 'fehler'); }
   } });
 
   seite(
-    h('header', { class: 'kopf schmal' },
-      h('a', { class: 'zurueck', href: '#/reisen' }, h('span', { icon: 'links' }), h('span', { text: 'Reisen' })),
-      standEl),
+    h('header', { class: 'vw-kopf schmal' }, standEl),
     h('div', { class: 'formular' },
       ueberschrift,
       feld('Titel', titel),
@@ -954,36 +936,65 @@ function reiseAnsicht(nr) {
       h('h2', { class: 'label abstand', text: 'Stopps' }),
       h('p', { class: 'hinweis', text: 'Reihenfolge = Route. Bilder sind optional: Stopps ohne Album erscheinen als Textblatt.' }),
       stoppsEl,
-      knopf('Reise speichern', speichern, 'knopf voll'),
+      knopf('Route speichern', speichern, 'knopf voll'),
       r.nr ? loeschenKnopf : null),
     navigation('reisen'));
   if (!r.nr) titel.focus();
 }
 
-/* ---------- Routing ---------- */
+/* ---------- Schnittstelle für die Website ---------- */
 
-let letzterHash = location.hash;
-function route() {
-  const [a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  if (a === 'album') albumAnsicht(b === 'neu' ? null : Number(b));
-  else if (a === 'einstellungen') einstellungenAnsicht();
-  else if (a === 'freigaben') freigabenAnsicht();
-  else if (a === 'reisen') reisenAnsicht();
-  else if (a === 'reise') reiseAnsicht(b === 'neu' ? null : Number(b));
-  else listeAnsicht();
-  letzterHash = location.hash;
-}
-addEventListener('hashchange', () => {
-  // bestehende Alben werden automatisch gespeichert: ausstehende Änderung sofort sichern
-  if (ungespeichert && sofortSpeichern && !location.hash.startsWith('#/album/neu') && /^#\/album\/\d+/.test(letzterHash || '')) { sofortSpeichern(); ungespeichert = false; }
-  if (ungespeichert && !confirm('Es gibt ungespeicherte Änderungen. Trotzdem verlassen?')) {
-    history.replaceState(null, '', letzterHash || '#/');
-    return;
+let ZIEL = null, AKTUELL = null, hintergrundGestartet = false;
+
+async function vorbereiten() {
+  const s = await api('status');
+  CSRF = s.csrf;
+  if (!s.eingerichtet) return 'einrichten';
+  if (!s.angemeldet) return 'anmelden';
+  STAND = await api('daten');
+  besitzerMerken(STAND.besitzer);
+  if (!hintergrundGestartet) {
+    hintergrundGestartet = true;
+    if (!s.https) meldung('Achtung: Die Verbindung ist nicht verschlüsselt (kein HTTPS).', 'fehler');
+    setTimeout(regionenNachtragen, 1500);
+    setTimeout(farbenNachtragen, 2500);
   }
+  return 'ok';
+}
+
+/* Eine Seite der Verwaltung in das Element ziel zeichnen. ansicht: { seite, nr } */
+async function zeigen(ziel, ansicht) {
+  ZIEL = ziel;
+  AKTUELL = ansicht;
   ungespeichert = false;
-  route();
-});
-addEventListener('beforeunload', e => { if (ungespeichert) { if (sofortSpeichern && /^#\/album\/\d+/.test(location.hash)) { sofortSpeichern(); return; } e.preventDefault(); e.returnValue = ''; } });
+  sofortSpeichern = null;
+  try {
+    const stand = await vorbereiten();
+    if (ZIEL !== ziel) return;
+    if (stand === 'einrichten') { einrichtenAnsicht(); return; }
+    if (stand === 'anmelden') { loginAnsicht(); return; }
+    const { seite: s, nr } = ansicht;
+    if (s === 'album') albumAnsicht(nr || null);
+    else if (s === 'reise') reiseAnsicht(nr || null);
+    else if (s === 'reisen') reisenAnsicht();
+    else if (s === 'freigaben') freigabenAnsicht();
+    else if (s === 'konto') einstellungenAnsicht();
+    else listeAnsicht();
+  } catch (err) {
+    if (ZIEL === ziel) seite(h('div', { class: 'login' }, h('h1', { text: 'Fehler' }), h('p', { text: err.message })));
+  }
+}
+
+/* Vor dem Verlassen einer Seite: bestehende Alben sofort sichern, sonst bei ungespeicherten Änderungen nachfragen */
+function verlassen() {
+  if (ungespeichert && sofortSpeichern && AKTUELL && AKTUELL.seite === 'album' && AKTUELL.nr) { sofortSpeichern(); ungespeichert = false; return true; }
+  if (ungespeichert && !confirm('Es gibt ungespeicherte Änderungen. Trotzdem verlassen?')) return false;
+  ungespeichert = false;
+  return true;
+}
+addEventListener('beforeunload', e => { if (ungespeichert) { if (sofortSpeichern && AKTUELL && AKTUELL.seite === 'album' && AKTUELL.nr) { sofortSpeichern(); return; } e.preventDefault(); e.returnValue = ''; } });
+
+window.Verwaltung = { zeigen, verlassen };
 
 /* Regionen (übergeordnete Verwaltungsebenen) fehlender Orte still im Hintergrund nachtragen */
 let regionenLaeuft = false;
@@ -1023,23 +1034,3 @@ async function farbenNachtragen() {
   } catch { /* beim nächsten Laden erneut */ }
   farbenLaeuft = false;
 }
-
-async function start() {
-  try {
-    const s = await api('status');
-    CSRF = s.csrf;
-    if (!s.eingerichtet) { einrichtenAnsicht(); return; }
-    if (!s.angemeldet) { loginAnsicht(); return; }
-    const d = await api('daten');
-    STAND = d;
-    besitzerMerken(d.besitzer);
-    if (!s.https) meldung('Achtung: Die Verbindung ist nicht verschlüsselt (kein HTTPS).', 'fehler');
-    route();
-    setTimeout(regionenNachtragen, 1500);
-    setTimeout(farbenNachtragen, 2500);
-  } catch (err) {
-    seite(h('div', { class: 'login' }, h('h1', { text: 'Fehler' }), h('p', { text: err.message })));
-  }
-}
-
-start();

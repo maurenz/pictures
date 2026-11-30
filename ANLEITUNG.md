@@ -54,7 +54,7 @@ Falls `technik-test.php` und der Ordner `_technik-test` noch auf dem Webspace li
 
 ### Schritt 4 · Verwaltung einrichten
 
-1. `https://deine-domain.de/admin/` aufrufen.
+1. `https://deine-domain.de/#/einstellungen/alben` aufrufen (oder `/admin/`, das leitet dorthin weiter).
 2. Den Code aus `EINRICHTUNGSCODE.txt` eingeben. Groß- und Kleinschreibung spielt keine Rolle.
 3. Ein Passwort mit mindestens 10 Zeichen wählen und wiederholen.
 4. Nach **Einrichten** ist der Code verbraucht und wird gelöscht.
@@ -74,6 +74,8 @@ Die Vorlagen sind keine Rechtsberatung.
 ---
 
 ## Bedienung der Verwaltung
+
+Die Verwaltung steckt in den **Einstellungen** der Website (Personensymbol unten rechts): Alben, Routen, Freigaben und Konto. Jede Seite schiebt sich von rechts herein; der Pfeil oben links führt zurück. Das Kamera-Symbol unten führt direkt zu „Neues Album“ und „Neue Route“.
 
 **Neues Album**
 
@@ -116,7 +118,7 @@ Die Vorlagen sind keine Rechtsberatung.
 
 ## Reisen
 
-Unter **Reisen** (Verwaltung) legst du geplante oder vergangene Reisen an:
+Unter **Routen** (Einstellungen) legst du geplante oder vergangene Reisen an:
 
 - **Titel**, optional ein kurzer **Text**, **Status** Entwurf oder Online. Online heißt: auf der Website sichtbar, auch wenn die Reise erst geplant ist.
 - **Stopps** in der Reihenfolge der Route: Ort (Suche wie bei Alben), ein Datum, wie ihr angereist seid, optional ein **Album** mit den Fotos dieses Stopps und eine **Notiz**. Stopps ohne Album erscheinen auf der Website als Textblatt.
@@ -154,7 +156,7 @@ Die Bilddateien selbst sind nicht verschlüsselt: Wer eine genaue Bildadresse ke
 1. Per FTP die Datei `storage/db.json` herunterladen und mit einem Texteditor öffnen.
 2. Die Zeile `"passwort": "…"` ändern in `"passwort": null` und die Datei wieder hochladen.
 3. Eine neue Textdatei `storage/einrichtungscode.txt` anlegen. Ihr Inhalt ist ein selbst gewählter Code mit mindestens 8 Zeichen.
-4. `/admin/` aufrufen, den Code eingeben und ein neues Passwort setzen. Die Textdatei wird danach automatisch gelöscht.
+4. Die Website öffnen, Einstellungen → Alben, den Code eingeben und ein neues Passwort setzen. Die Textdatei wird danach automatisch gelöscht.
 
 ## Updates einspielen
 
@@ -190,4 +192,4 @@ npm install
 ./build.sh
 ```
 
-Danach liegen die fertigen Dateien in `quellcode/dist/`. Hochgeladen werden davon `assets/app.js`, `assets/app.css`, `admin/admin.js` und `admin/admin.css`.
+Danach liegen die fertigen Dateien in `quellcode/dist/`. Hochgeladen werden davon `assets/app.js`, `assets/app.css`, `assets/verwaltung.js` und `assets/verwaltung.css`.

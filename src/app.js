@@ -50,6 +50,8 @@ const svgEl = (tag, attrs = {}) => {
   return el;
 };
 const pad = (n, l) => String(n).padStart(l, '0');
+// Version aus der eigenen Skriptadresse (?v=…), damit nachgeladene Teile zum Stand passen
+const VERSION = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || 'dev'; } catch { return 'dev'; } })();
 const anzahl = (n, ein, mehr) => `${n} ${n === 1 ? ein : mehr}`;
 const ruhig = () => RUHIG.matches;
 const speicher = {
@@ -1204,6 +1206,12 @@ function verlaufPruefen() {
     const s = eigen ? z : document.scrollingElement;
     z.classList.toggle('mehr', s.scrollHeight - s.scrollTop - (eigen ? s.clientHeight : innerHeight) > 8);
   }
+  // ein Verlauf über der Leiste: lang, solange darunter noch Inhalt folgt
+  const sc = app.unterseite ? app.unterseite.querySelector('.unterseite-scroll') : document.scrollingElement;
+  if (sc) {
+    const rest = sc === document.scrollingElement ? sc.scrollHeight - sc.scrollTop - innerHeight : sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+    document.documentElement.classList.toggle('mehr', rest > 8);
+  }
   const l = app.blatt && app.blatt.querySelector('.blatt-scroll');
   if (l) l.classList.toggle('mehr', l.scrollHeight - l.scrollTop - l.clientHeight > 8);
 }
@@ -1365,7 +1373,7 @@ function globusAnsichtBauen(alben, punkte) {
     sicht: infoSetzen,
     blattOffen: () => !!app.blatt || !!app.auswahl,
     abwaehlen: () => { blattSchliessen(); if (app.auswahl) auswaehlen(null); },
-    verdeckt: () => !!app.album || !!app.textseite,
+    verdeckt: () => !!app.album || !!app.unterseite,
     leer: () => {
       if (app.auswahl) auswaehlen(null);
       else if (app.blatt) blattSchliessen();
@@ -1557,7 +1565,6 @@ function modusKnopfBauen() {
 
 /* Inhalt umschalten: Alben (wie bisher) oder Reisen mit Routen – in Globus, Zeitstrahl und Kacheln */
 function modusSetzen(m) {
-  if (m === 'routen' && !app.reisen.length) m = 'alben';
   const neu = m !== app.modus;
   app.modus = m;
   speicher.schreib('modus', m);
@@ -1649,7 +1656,7 @@ function einstellungenBauen() {
     schalter.classList.add('wipp');
   });
   const dunkel = h('div', { class: 'einst-zeile' }, h('span', { id: 'einst-dunkel', text: 'Dunkles Design' }), schalter);
-  const info = gruppe('Info', zeile('Über mich', '#/ueber'), zeile('Impressum', '#/impressum'), zeile('Datenschutz', '#/datenschutz'));
+  const info = gruppe('Info', zeile('Über mich', '#/einstellungen/ueber'), zeile('Impressum', '#/einstellungen/impressum'), zeile('Datenschutz', '#/einstellungen/datenschutz'));
   const el = h('div', { class: 'einst' }, h('h1', { text: 'Einstellungen' }));
   app.einstEl = el;
 
@@ -1661,8 +1668,8 @@ function einstellungenBauen() {
       location.reload();
     } });
     el.append(h('p', { class: 'einst-status', text: 'Angemeldet' }),
-      gruppe('Verwaltung', zeile('Alben', 'admin/#/'), zeile('Reisen', 'admin/#/reisen'), zeile('Freigaben', 'admin/#/freigaben')),
-      gruppe('Persönlich', zeile('Konto', 'admin/#/einstellungen'),
+      gruppe('Verwaltung', zeile('Alben', '#/einstellungen/alben'), zeile('Routen', '#/einstellungen/reisen'), zeile('Freigaben', '#/einstellungen/freigaben')),
+      gruppe('Persönlich', zeile('Konto', '#/einstellungen/konto'),
         h('div', { class: 'einst-zeile bald' }, h('span', { text: 'Benachrichtigungen' }), h('span', { class: 'bald-text', text: 'Demnächst' }))),
       info, gruppe('Darstellung', dunkel), abmelden);
     return el;
@@ -1714,8 +1721,8 @@ function aktionZeigen() {
     h('div', { class: 'aktion-blatt' },
       h('div', { class: 'aktion-griff', 'aria-hidden': 'true' }),
       h('h2', { text: 'Erstellen' }),
-      option('foto', 'Neues Album', 'Fotos hochladen, Ort und Datum', 'admin/#/album/neu'),
-      option('route', 'Neue Reise', 'Stopps planen oder nachtragen', 'admin/#/reise/neu')));
+      option('foto', 'Neues Album', 'Fotos hochladen, Ort und Datum', '#/einstellungen/album/neu'),
+      option('route', 'Neue Route', 'Stopps planen oder nachtragen', '#/einstellungen/reise/neu')));
   el.addEventListener('click', e => { if (e.target === el) aktionSchliessen(); });
   app.aktion = el;
   document.body.append(el);
@@ -2011,7 +2018,6 @@ class AlbumAnsicht {
       ['Kamera', e.kamera],
       ['Objektiv', [e.objektiv, e.brennweite].filter(Boolean).join(' · ')],
       ['Belichtung', [e.blende, e.belichtung, e.iso ? `ISO ${e.iso}` : ''].filter(Boolean).join(' · ')],
-      ['Aufnahme', exifDatum(e.datum)],
     ].filter(z => z[1]);
     for (const dl of [this.exifMobil, this.exifDesk]) dl.replaceChildren(...zeilen.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })]));
   }
@@ -2332,14 +2338,13 @@ async function vorschauOeffnen(nr) {
     app.album.layout();
     document.title = `Vorschau: ${a.titel} · ${document.body.dataset.titel}`;
   } catch (err) {
-    textseiteSchliessen();
-    app.textseite = h('div', { class: 'textseite' }, h('div', { class: 'textseite-innen' }, h('h1', { text: 'Vorschau' }), h('p', { class: 'text', text: `${err.message} Bitte in der Verwaltung angemeldet sein.` })));
-    document.body.append(app.textseite);
+    alert(`Vorschau: ${err.message}`);
+    history.back();
   }
 }
 
 function albumSchliessen() {
-  if (app.album && app.album.vorschau) { location.href = `admin/#/album/${app.album.a.nr}`; return; }
+  if (app.album && app.album.vorschau) { location.hash = `#/einstellungen/album/${app.album.a.nr}`; return; }
   location.hash = app.letzteUebersicht || '#/';
 }
 
@@ -2381,28 +2386,99 @@ const TEXTSEITEN = {
   datenschutz: 'Datenschutz',
 };
 
-function textseiteZeigen(key) {
-  textseiteSchliessen();
+function textInhalt(key) {
   const s = DATEN.seiten || {};
-  const text = h('div', { class: 'text', text: s[key] || '' });
-  const innen = h('div', { class: 'textseite-innen' },
-    h('a', { class: 'zurueck', href: app.letzteUebersicht || '#/' }, h('span', { icon: 'links' }), h('span', { text: 'Zurück' })),
-    h('h1', { text: TEXTSEITEN[key] }), text);
+  const innen = h('div', { class: 'textseite-innen' }, h('h1', { text: TEXTSEITEN[key] }), h('div', { class: 'text', text: s[key] || '' }));
   if (key === 'ueber' && s.kontakt) {
     innen.append(h('p', { class: 'text', style: { marginTop: '28px' } }, 'Kontakt: ', h('a', { href: `mailto:${s.kontakt}`, text: s.kontakt })));
   }
-  innen.querySelector('.zurueck span').innerHTML = ICON.links;
-  app.textseite = h('div', { class: 'textseite', role: 'dialog', 'aria-label': TEXTSEITEN[key] }, innen);
-  document.body.append(app.textseite);
-  document.documentElement.style.overflow = 'hidden';
-  document.title = `${TEXTSEITEN[key]} · ${document.body.dataset.titel}`;
+  return innen;
 }
-function textseiteSchliessen() {
-  if (!app.textseite) return;
-  app.textseite.remove();
-  app.textseite = null;
-  document.documentElement.style.overflow = '';
-  document.title = document.body.dataset.titel;
+
+/* ================================================================== */
+/* Unterseiten der Einstellungen: schieben sich von rechts herein,      */
+/* „Zurück“ (oben links) schiebt sie nach rechts hinaus                 */
+/* ================================================================== */
+
+const UNTERSEITEN = {
+  alben: { tiefe: 1, vw: 'alben' },
+  reisen: { tiefe: 1, vw: 'reisen' },
+  freigaben: { tiefe: 1, vw: 'freigaben' },
+  konto: { tiefe: 1, vw: 'konto' },
+  ueber: { tiefe: 1, text: true },
+  impressum: { tiefe: 1, text: true },
+  datenschutz: { tiefe: 1, text: true },
+  album: { tiefe: 2, vw: 'album', eltern: 'alben', voll: true },
+  reise: { tiefe: 2, vw: 'reise', eltern: 'reisen', voll: true },
+};
+
+let VW_LADEN = null;
+function verwaltungLaden() {
+  if (window.Verwaltung) return Promise.resolve(window.Verwaltung);
+  if (!VW_LADEN) {
+    VW_LADEN = new Promise((fertig, fehler) => {
+      document.head.append(h('link', { rel: 'stylesheet', href: `assets/verwaltung.css?v=${VERSION}` }));
+      const sk = h('script', { src: `assets/verwaltung.js?v=${VERSION}` });
+      sk.onload = () => fertig(window.Verwaltung);
+      sk.onerror = () => { VW_LADEN = null; fehler(new Error('Verwaltung konnte nicht geladen werden.')); };
+      document.head.append(sk);
+    });
+  }
+  return VW_LADEN;
+}
+
+function unterseiteZeigen(key, nrText) {
+  const def = UNTERSEITEN[key];
+  if (!def) { location.replace('#/einstellungen'); return; }
+  const nr = nrText && nrText !== 'neu' ? Number(nrText) : null;
+  const kennung = `${key}/${nrText || ''}`;
+  const alt = app.unterseite;
+  if (alt && alt.kennung === kennung) return;
+  document.documentElement.classList.toggle('ohne-leiste', !!def.voll);
+
+  // gleiche Seite, nur neue Nummer (z. B. nach dem Anlegen): ohne Bewegung neu zeichnen
+  if (alt && alt.key === key && def.vw) {
+    alt.kennung = kennung;
+    alt.hash = location.hash;
+    verwaltungLaden().then(V => V.zeigen(alt.inhalt, { seite: def.vw, nr }));
+    return;
+  }
+  const zurueckZu = def.eltern ? `#/einstellungen/${def.eltern}` : '#/einstellungen';
+  const inhalt = h('div', { class: def.vw ? 'unterseite-inhalt vw' : 'unterseite-inhalt' });
+  const el = h('section', { class: `unterseite${def.voll ? ' voll' : ''}` },
+    h('div', { class: 'unterseite-kopf' },
+      h('button', { class: 'icon-knopf', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = zurueckZu; } })),
+    h('div', { class: 'unterseite-scroll' }, inhalt));
+  Object.assign(el, { kennung, key, tiefe: def.tiefe, inhalt, hash: location.hash, editor: !!def.voll });
+  if (!alt || def.tiefe > alt.tiefe) {
+    // tiefer: neue Seite schiebt sich von rechts über die bisherige
+    el.classList.add('rein');
+    document.body.append(el);
+    if (alt) setTimeout(() => alt.remove(), ruhig() ? 0 : 420);
+  } else {
+    // zurück: die bisherige Seite schiebt sich nach rechts hinaus, darunter liegt schon die neue
+    alt.before(el);
+    alt.classList.add('raus');
+    setTimeout(() => alt.remove(), ruhig() ? 0 : 360);
+  }
+  app.unterseite = el;
+  requestAnimationFrame(verlaufPruefen);
+  if (def.text) inhalt.append(textInhalt(key));
+  else {
+    inhalt.append(h('p', { class: 'unterseite-laedt', text: 'Lädt …' }));
+    verwaltungLaden().then(V => { if (app.unterseite === el) V.zeigen(inhalt, { seite: def.vw, nr }); })
+      .catch(err => { inhalt.replaceChildren(h('p', { class: 'unterseite-laedt', text: err.message })); });
+  }
+}
+
+function unterseiteSchliessen() {
+  document.documentElement.classList.remove('ohne-leiste');
+  if (!app.unterseite) return;
+  const alt = app.unterseite;
+  app.unterseite = null;
+  alt.classList.add('raus');
+  setTimeout(() => alt.remove(), ruhig() ? 0 : 360);
+  requestAnimationFrame(verlaufPruefen);
 }
 
 /* ================================================================== */
@@ -2413,23 +2489,27 @@ async function route() {
   const teile = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [a, b, c] = teile;
   aktionSchliessen();
+  // Formular der Verwaltung verlassen: ungespeicherte Änderungen sichern oder nachfragen
+  const u = app.unterseite;
+  if (u && u.editor && a !== 'vorschau' && !(a === 'einstellungen' && b === u.key)) {
+    if (window.Verwaltung && !window.Verwaltung.verlassen()) { history.replaceState(null, '', u.hash); return; }
+  }
 
   if (a === 'vorschau' && b) {
-    textseiteSchliessen();
     vorschauOeffnen(Number(b));
     return;
   }
   if (a === 'album' && b) {
-    textseiteSchliessen();
     albumOeffnen(Number(b), c ? Number(c) : null);
     return;
   }
   albumEntfernen();
 
-  if (TEXTSEITEN[a]) { textseiteZeigen(a); return; }
-  textseiteSchliessen();
+  // alte Adressen der Infoseiten
+  if (TEXTSEITEN[a]) { location.replace(`#/einstellungen/${a}`); return; }
 
   if (a === 'reise' && b) {
+    unterseiteSchliessen();
     // zurück führt dorthin, woher die Reise geöffnet wurde
     if (!app.letzteUebersicht.startsWith('#/reise')) app.reiseZurueck = app.letzteUebersicht;
     app.letzteUebersicht = location.hash;
@@ -2440,7 +2520,12 @@ async function route() {
 
   if (!app.ansichten) return;
   app.letzteUebersicht = location.hash || '#/';
-  if (a === 'einstellungen') { ansichtSetzen('einst'); return; }
+  if (a === 'einstellungen') {
+    if (app.ansicht !== 'einst' || !b) ansichtSetzen('einst');
+    if (b) unterseiteZeigen(b, c); else unterseiteSchliessen();
+    return;
+  }
+  unterseiteSchliessen();
   if (a === 'globus') {
     ansichtSetzen('globus');
     if (b) {
@@ -2502,12 +2587,9 @@ async function start() {
   document.querySelector('.leiste .plus').addEventListener('click', plusTippen);
   document.documentElement.classList.toggle('angemeldet', !!app.besitzer);
 
-  // Schalter Alben/Routen nur, wenn es Reisen gibt
-  if (app.reisen.length) {
-    app.modusKnopf = modusKnopfBauen();
-    app.modusKnopf.setzen('alben');
-    kopf.append(app.modusKnopf);
-  }
+  app.modusKnopf = modusKnopfBauen();
+  app.modusKnopf.setzen('alben');
+  kopf.append(app.modusKnopf);
   app.zeitAlben = zeitstrahlBauen(ALBEN);
   app.zeitRouten = zeitstrahlBauen(app.reisen);
   app.zeitstrahl = app.zeitAlben;

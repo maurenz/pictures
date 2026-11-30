@@ -84,7 +84,7 @@ html.in-einst .modus { visibility: hidden; }
   width: 350px; height: 100px; margin-left: -175px; pointer-events: none;
 }
 .leiste svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.leiste .leiste-form { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .12)); }
+.leiste .leiste-form { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .08)); }
 .leiste .leiste-form path { fill: var(--weiss); stroke: none; }
 .leiste .tab {
   position: absolute; top: 44px; width: 48px; height: 48px;
@@ -110,8 +110,10 @@ html.in-einst .modus { visibility: hidden; }
 .leiste .plus:active { transform: scale(.94); }
 .leiste .plus svg { width: 24px; height: 24px; stroke-width: 1.8; }
 @media (max-width: 370px) { .leiste { transform: scale(.9); transform-origin: 50% 100%; } }
-/* weißer Grund hinter der Leiste, oben weich auslaufend */
-body::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 29; height: calc(var(--leiste) - 30px); background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 26px); pointer-events: none; }
+/* ein einziger weißer Verlauf hinter der Leiste: lang, solange darunter noch Inhalt folgt, sonst kurz */
+body::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 29; height: calc(var(--leiste) - 10px); background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 40px); pointer-events: none; transition: height .35s ease; }
+html.mehr body::after { height: calc(var(--leiste) + 120px); background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, .8) 100px, #fff 150px); }
+html.ohne-leiste .leiste, html.ohne-leiste body::after { display: none; }
 
 /* Globus-Ansicht: feste Seite ohne Scrollen und ohne Fuß */
 html.fest, html.fest body { height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -271,8 +273,6 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 .bogen-foto:hover img { transform: scale(1.04); }
 .bogen-foto .fnr { font-size: 10px; color: var(--grau); }
 /* Zeitstrahl: weicher Verlauf am unteren Rand, solange weitere Einträge folgen */
-.ansicht[data-ansicht="zeit"]::after { content: ''; position: sticky; bottom: calc(var(--leiste) - 24px); display: block; height: 56px; margin-top: -56px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff); pointer-events: none; opacity: 0; transition: opacity .3s ease; }
-.ansicht[data-ansicht="zeit"].mehr::after { opacity: 1; }
 
 .leer { padding: 18vh var(--rand); text-align: center; font-size: 18px; font-weight: 300; color: var(--grau); }
 
@@ -354,12 +354,28 @@ html.reise-offen { overflow: hidden; }
 .reise-text p { margin: 6px 0 0; color: var(--schwarz); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
 @media (max-height: 700px) { .reise-foto, .reise-text { height: 184px; } }
 
+/* ---------- Unterseiten der Einstellungen ---------- */
+.unterseite {
+  position: fixed; inset: 0; z-index: 27; display: flex; flex-direction: column;
+  padding-top: env(safe-area-inset-top); background: var(--weiss);
+  box-shadow: -10px 0 30px rgba(0, 0, 0, .06);
+}
+.unterseite.rein { animation: von-rechts .4s var(--aus) both; }
+.unterseite.raus { animation: nach-rechts .34s cubic-bezier(.4, 0, .6, 1) both; pointer-events: none; }
+.unterseite-kopf { flex: none; display: flex; align-items: center; min-height: 54px; padding: 10px 8px 0; }
+.unterseite-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: var(--leiste); }
+.unterseite.voll .unterseite-scroll { padding-bottom: env(safe-area-inset-bottom); }
+.unterseite-laedt { margin: 0; padding: 32px var(--rand); color: var(--grau); }
+.unterseite .textseite-innen { padding-top: 0; }
+.unterseite .vw .vw-kopf { padding-top: 0; }
+.unterseite .vw .vw-kopf.schmal { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: 16px; min-height: 44px; padding: 0; }
+
 /* ---------- Textseiten ---------- */
 .textseite { position: fixed; inset: 0; z-index: 40; overflow-y: auto; background: var(--weiss); animation: blende .35s ease both; }
 .textseite-innen { max-width: 680px; margin: 0 auto; padding: 18px var(--rand) 60px; }
-.textseite h1 { margin: 12px 0 24px; font-size: 44px; font-weight: 200; letter-spacing: -.01em; }
-.textseite .text { font-size: 17px; line-height: 1.6; font-weight: 300; white-space: pre-line; overflow-wrap: anywhere; }
-.textseite .text a { text-decoration: underline; text-underline-offset: 3px; }
+.textseite-innen h1 { margin: 12px 0 24px; font-size: 44px; font-weight: 200; letter-spacing: -.01em; }
+.textseite-innen .text { font-size: 17px; line-height: 1.6; font-weight: 300; white-space: pre-line; overflow-wrap: anywhere; }
+.textseite-innen .text a { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Album ---------- */
 .album {
@@ -437,6 +453,8 @@ html.reise-offen { overflow: hidden; }
 @keyframes auf { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes blende { from { opacity: 0; } to { opacity: 1; } }
 @keyframes blende-raus { from { opacity: 1; } to { opacity: 0; } }
+@keyframes von-rechts { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes nach-rechts { from { transform: none; } to { transform: translateX(100%); } }
 @keyframes wipp { 0% { transform: none; } 35% { transform: translateX(18px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } 100% { transform: none; } }
 @keyframes blatt-raus { from { transform: none; } to { transform: translateY(100%); } }
 @keyframes blatt { from { transform: translateY(100%); } to { transform: none; } }
@@ -469,7 +487,8 @@ html.reise-offen { overflow: hidden; }
   .bogen-kopf .nr { font-size: 14px; }
   .bogen-kopf .titel { font-size: 18px; }
   .blatt { position: absolute; left: auto; right: 0; bottom: 0; width: min(420px, 100%); border: 1px solid var(--schwarz); padding-bottom: 26px; }
-  .ansichten.kombi .ansicht[data-ansicht="zeit"]::after { bottom: 0; }
+  .ansichten.kombi .ansicht[data-ansicht="zeit"]::after { content: ''; position: sticky; bottom: 0; display: block; height: 56px; margin-top: -56px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff); pointer-events: none; opacity: 0; transition: opacity .3s ease; }
+  .ansichten.kombi .ansicht[data-ansicht="zeit"].mehr::after { opacity: 1; }
   .reise-kopf { padding-left: 32px; }
   .reise-streifen { padding-left: 48px; padding-right: 48px; }
 
