@@ -178,6 +178,11 @@ function zoomUrl(album, foto) {
   const g = Math.max(...(foto.groessen || [0]));
   return g > ANZEIGE_MAX ? `media/${album.nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'}` : null;
 }
+/* Hauptfarbe des Fotos als Platzhalter, solange das Bild lädt (statt Grau) */
+function platzhalter(foto) {
+  return /^#[0-9a-f]{6}$/i.test(foto && foto.farbe || '') ? { backgroundColor: foto.farbe } : null;
+}
+
 function srcset(album, foto) {
   return (foto.groessen || []).filter(g => g <= ANZEIGE_MAX).map(g => {
     const breite = foto.w >= foto.h ? g : Math.round(g * foto.w / foto.h);
@@ -1160,7 +1165,7 @@ function bogenBauen(alben) {
     const raster = h('div', { class: 'bogen-raster' });
     a.fotos.forEach((f, k) => {
       raster.append(h('a', { class: 'bogen-foto', href: `#/album/${a.nr}/${k + 1}`, 'aria-label': `Foto ${a.nrText}/${pad(k + 1, 3)}`, style: { animationDelay: `${Math.min(i++ * 0.025, 1.2)}s` } },
-        h('span', { class: 'bild' }, h('img', { src: bildUrl(a, f, 400), alt: '', loading: 'lazy', decoding: 'async', width: f.w, height: f.h })),
+        h('span', { class: 'bild' }, h('img', { src: bildUrl(a, f, 400), alt: '', loading: 'lazy', decoding: 'async', width: f.w, height: f.h, style: platzhalter(f) })),
         h('span', { class: 'fnr zahl', text: `${a.nrText}/${pad(k + 1, 3)}` })));
     });
     el.append(h('section', { class: 'bogen-album', 'aria-label': a.titel },
@@ -1544,7 +1549,7 @@ class AlbumAnsicht {
   dia(index) {
     if (this.diaCache.has(index)) return this.diaCache.get(index);
     const foto = this.a.fotos[index];
-    const img = h('img', { src: bildUrl(this.a, foto, 1600), srcset: srcset(this.a, foto), sizes: DESKTOP.matches ? '60vw' : '100vw', alt: `${this.a.titel}, Foto ${pad(index + 1, 3)}`, draggable: 'false', decoding: 'async' });
+    const img = h('img', { src: bildUrl(this.a, foto, 1600), srcset: srcset(this.a, foto), sizes: DESKTOP.matches ? '60vw' : '100vw', alt: `${this.a.titel}, Foto ${pad(index + 1, 3)}`, draggable: 'false', decoding: 'async', style: platzhalter(foto) });
     const d = h('div', { class: 'dia' }, img);
     d.img = img; d.foto = foto;
     this.diaCache.set(index, d);
