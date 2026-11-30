@@ -7,6 +7,7 @@ const MON = ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OK
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const TYP_NAME = { ort: 'Ort', region: 'Region', land: 'Land' };
 const STATUS_NAME = { entwurf: 'Entwurf', link: 'Mit Link', online: 'Online' };
+const VERKEHR_NAME = { '': '–', flug: 'Flug', zug: 'Zug', auto: 'Auto', faehre: 'Fähre', bus: 'Bus', rad: 'Rad', fuss: 'Zu Fuß' };
 const ZIEL = 4096; // längste Kante beim Hochladen (Server erzeugt daraus Zoom- und Anzeigestufen)
 
 const S = 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -242,11 +243,12 @@ function einrichtenAnsicht() {
 }
 
 function loginAnsicht() {
+  const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password' });
   const los = async e => {
     e.preventDefault();
     try {
-      const r = await api('anmelden', { daten: { passwort: pw.value } });
+      const r = await api('anmelden', { daten: { email: email.value, passwort: pw.value } });
       besitzerMerken(r.besitzer);
       CSRF = r.csrf;
       start();
@@ -255,14 +257,16 @@ function loginAnsicht() {
   seite(h('form', { class: 'login', onsubmit: los },
     h('p', { class: 'kicker', text: 'Verwaltung' }),
     h('h1', { text: 'Anmelden' }),
+    feld('E-Mail', email, 'falls hinterlegt'),
     feld('Passwort', pw),
     h('button', { type: 'submit', class: 'knopf voll', text: 'Anmelden' })));
-  pw.focus();
+  email.focus();
 }
 
 function navigation(aktiv) {
   return h('nav', { class: 'unten', 'aria-label': 'Verwaltung' },
     h('a', { href: '#/', 'aria-current': aktiv === 'alben' ? 'page' : null, text: 'Alben' }),
+    h('a', { href: '#/reisen', 'aria-current': aktiv === 'reisen' ? 'page' : null, text: 'Reisen' }),
     h('a', { href: '#/freigaben', 'aria-current': aktiv === 'freigaben' ? 'page' : null, text: 'Freigaben' }),
     h('a', { href: '#/einstellungen', 'aria-current': aktiv === 'einstellungen' ? 'page' : null, text: 'Einstellungen' }),
     // in der Web-App vom Home-Bildschirm im selben Fenster bleiben (ein neues Fenster wäre Safari ohne Anmeldung)
@@ -749,6 +753,11 @@ function einstellungenAnsicht() {
     if (neu.value !== neu2.value) { meldung('Die neuen Passwörter stimmen nicht überein.', 'fehler'); return; }
     try { const r = await api('passwort', { daten: { alt: alt.value, neu: neu.value } }); besitzerMerken(r.besitzer); alt.value = neu.value = neu2.value = ''; meldung('Passwort geändert.'); } catch (err) { meldung(err.message, 'fehler'); }
   };
+  const emailNeu = h('input', { type: 'email', autocomplete: 'username', value: STAND.email || '' });
+  const emailPw = h('input', { type: 'password', autocomplete: 'current-password' });
+  const emailSpeichern = async () => {
+    try { const r = await api('email', { daten: { email: emailNeu.value, passwort: emailPw.value } }); STAND.email = r.email; emailPw.value = ''; meldung(r.email ? 'Anmelde-E-Mail gespeichert.' : 'Anmeldung jetzt ohne E-Mail.'); } catch (err) { meldung(err.message, 'fehler'); }
+  };
   const abmelden = async () => { try { await api('abmelden', { daten: {} }); } catch { /* egal */ } besitzerMerken(null); start(); };
   seite(
     h('header', { class: 'kopf' }, h('p', { class: 'kicker', text: 'Verwaltung' }), h('h1', { text: 'Einstellungen' })),
@@ -764,9 +773,191 @@ function einstellungenAnsicht() {
       feld('Neues Passwort', neu, 'mindestens 10 Zeichen'),
       feld('Neues Passwort wiederholen', neu2),
       knopf('Passwort ändern', pwAendern),
+      h('h2', { class: 'label abstand', text: 'Anmelde-E-Mail' }),
+      h('p', { class: 'hinweis', text: 'Mit dieser Adresse und dem Passwort meldest du dich auf der Website und hier an. Leer lassen, um nur mit dem Passwort anzumelden.' }),
+      feld('E-Mail', emailNeu),
+      feld('Passwort zur Bestätigung', emailPw),
+      knopf('E-Mail speichern', emailSpeichern),
       h('h2', { class: 'label abstand', text: 'Sitzung' }),
       knopf('Abmelden', abmelden)),
     navigation('einstellungen'));
+}
+
+/* ---------- Reisen ---------- */
+
+const datumText = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
+const reiseDaten = r => r.stopps.map(s => s.datum).filter(Boolean).sort();
+function reiseZeitraum(r) {
+  const d = reiseDaten(r);
+  if (!d.length) return 'ohne Datum';
+  return d[0] === d[d.length - 1] ? datumText(d[0]) : `${datumText(d[0])} – ${datumText(d[d.length - 1])}`;
+}
+
+async function reisenAnsicht() {
+  try { STAND = await api('daten'); } catch { /* mit vorhandenem Stand */ }
+  const heute = new Date().toISOString().slice(0, 10);
+  const reisen = [...(STAND.reisen || [])].sort((a, b) => (reiseDaten(b)[0] || '9999').localeCompare(reiseDaten(a)[0] || '9999') || b.nr - a.nr);
+  const liste = h('div', { class: 'liste' });
+  if (!reisen.length) liste.append(h('p', { class: 'leer', text: 'Noch keine Reisen. Lege die erste an – geplant oder nachträglich.' }));
+  for (const r of reisen) {
+    const start = reiseDaten(r)[0];
+    const geplant = start && start > heute;
+    liste.append(h('a', { class: 'zeile', href: `#/reise/${r.nr}` },
+      h('span', { class: 'nr zahl', text: pad(r.nr, 2) }),
+      h('span', { class: 'mitte' },
+        h('span', { class: 'titel', text: r.titel }),
+        h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}` })),
+      h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' })));
+  }
+  seite(
+    h('header', { class: 'kopf' },
+      h('p', { class: 'kicker', text: 'Verwaltung' }),
+      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Reisen' }), h('a', { class: 'knopf', href: '#/reise/neu', text: '+ Neue Reise' }))),
+    liste,
+    navigation('reisen'));
+}
+
+/* Ortssuche als eigenständiges Feld (für Stopps) */
+function ortFeld(ort, waehlen) {
+  const eingabe = h('input', { type: 'text', autocomplete: 'off', value: ort ? ort.name : '', placeholder: 'Ort suchen, z. B. Bergen', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
+  const vorschlaege = h('ul', { class: 'vorschlaege', role: 'listbox', hidden: true });
+  let timer = null, nr = 0;
+  const suchen = async () => {
+    const q = eingabe.value.trim();
+    if (q.length < 2) { vorschlaege.hidden = true; return; }
+    const meine = ++nr;
+    vorschlaege.replaceChildren(h('li', { class: 'laedt', text: 'Suche …' }));
+    vorschlaege.hidden = false;
+    try {
+      const r = await api('ort', { query: { q } });
+      if (meine !== nr) return;
+      vorschlaege.replaceChildren();
+      if (!r.treffer.length) vorschlaege.append(h('li', { class: 'laedt', text: 'Kein Treffer' }));
+      for (const t of r.treffer) {
+        const li = h('li', { role: 'option', tabindex: '0' },
+          h('span', { class: 'v-name' }, h('strong', { text: t.name }), t.typ !== 'land' && t.landName ? `, ${t.landName}` : ''),
+          h('span', { class: 'v-typ', text: TYP_NAME[t.typ] }));
+        const nehmen = () => { eingabe.value = t.name; vorschlaege.hidden = true; eingabe.setAttribute('aria-expanded', 'false'); waehlen(t); };
+        li.addEventListener('click', nehmen);
+        li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nehmen(); } });
+        vorschlaege.append(li);
+      }
+      eingabe.setAttribute('aria-expanded', 'true');
+    } catch (err) { vorschlaege.replaceChildren(h('li', { class: 'laedt', text: err.message })); }
+  };
+  eingabe.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(suchen, 650); });
+  eingabe.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); suchen(); } });
+  const box = h('div', { class: 'ort' }, eingabe, vorschlaege);
+  box.eingabe = eingabe;
+  return box;
+}
+
+function reiseAnsicht(nr) {
+  const vorhanden = nr ? (STAND.reisen || []).find(r => r.nr === nr) : null;
+  if (nr && !vorhanden) { location.hash = '#/reisen'; return; }
+  const r = vorhanden ? structuredClone(vorhanden) : { nr: null, titel: '', text: '', status: 'entwurf', stopps: [] };
+  ungespeichert = false;
+  const geaendert = () => { ungespeichert = true; standEl.textContent = 'Nicht gespeichert'; };
+  const standEl = h('span', { class: 'album-nr', text: r.nr ? `Reise ${pad(r.nr, 2)}` : 'Neue Reise' });
+
+  const ueberschrift = h('h1', { text: r.titel || 'Neue Reise' });
+  const titel = h('input', { type: 'text', maxlength: '80', value: r.titel, oninput: () => { r.titel = titel.value; ueberschrift.textContent = titel.value || 'Neue Reise'; geaendert(); } });
+  const text = h('textarea', { rows: '2', maxlength: '1200', placeholder: 'Optional: ein, zwei Sätze zur Reise', oninput: () => { r.text = text.value; geaendert(); } });
+  text.value = r.text || '';
+  const statusFeld = h('fieldset', { class: 'segment-feld' }, h('legend', { text: 'Status' }), h('div', { class: 'segment' },
+    ...['entwurf', 'online'].map(st => h('label', { class: r.status === st ? 'an' : '' },
+      h('input', { type: 'radio', name: 'reisestatus', value: st, checked: r.status === st, onchange: () => {
+        r.status = st;
+        statusFeld.querySelectorAll('label').forEach(l => l.classList.toggle('an', l.querySelector('input').checked));
+        geaendert();
+      } }), STATUS_NAME[st]))),
+    h('p', { class: 'hinweis', text: 'Online: auf der Website sichtbar, auch geplante Reisen. Verknüpfte Alben erscheinen nur, wenn sie selbst sichtbar sind.' }));
+
+  const alben = [...STAND.alben].sort((a, b) => (b.jahr - a.jahr) || (b.monat - a.monat) || (b.nr - a.nr));
+  const stoppsEl = h('div', { class: 'stopps' });
+  const zeichnen = fokus => {
+    stoppsEl.replaceChildren(...r.stopps.map((st, i) => stoppZeile(st, i)),
+      h('button', { type: 'button', class: 'knopf fertig', text: '+ Stopp', onclick: () => {
+        const letzter = r.stopps[r.stopps.length - 1];
+        r.stopps.push({ ort: null, datum: letzter ? letzter.datum : '', verkehr: '', notiz: '', album: null });
+        geaendert();
+        zeichnen(r.stopps.length - 1);
+      } }));
+    if (fokus !== undefined) stoppsEl.children[fokus]?.querySelector('input')?.focus();
+  };
+  const verschieben = (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= r.stopps.length) return;
+    [r.stopps[i], r.stopps[j]] = [r.stopps[j], r.stopps[i]];
+    geaendert();
+    zeichnen();
+  };
+  const stoppZeile = (st, i) => {
+    const name = h('span', { class: 'stopp-name', text: st.ort ? st.ort.name : 'Neuer Stopp' });
+    const ort = ortFeld(st.ort, t => { st.ort = t; name.textContent = t.name; geaendert(); });
+    const datum = h('input', { type: 'date', value: st.datum || '', oninput: () => { st.datum = datum.value; geaendert(); } });
+    const verkehr = h('select', { onchange: () => { st.verkehr = verkehr.value; geaendert(); } },
+      ...Object.entries(VERKEHR_NAME).map(([k, v]) => h('option', { value: k, text: v, selected: (st.verkehr || '') === k })));
+    const album = h('select', { onchange: () => { st.album = album.value ? Number(album.value) : null; geaendert(); } },
+      h('option', { value: '', text: 'Ohne Bilder' }),
+      ...alben.map(a => h('option', { value: String(a.nr), text: `${a.titel} · ${MON[a.monat - 1]} ${a.jahr}`, selected: st.album === a.nr })));
+    const notiz = h('textarea', { rows: '2', maxlength: '600', placeholder: 'Notiz zum Stopp (erscheint auch ohne Bilder)', oninput: () => { st.notiz = notiz.value; geaendert(); } });
+    notiz.value = st.notiz || '';
+    const id = `o${Math.random().toString(36).slice(2, 8)}`;
+    ort.eingabe.id = id;
+    return h('div', { class: 'stopp' },
+      h('div', { class: 'stopp-kopf' },
+        h('span', { class: 'stopp-nr zahl', text: pad(i + 1, 2) }), name,
+        h('span', { class: 'stopp-knoepfe' },
+          h('button', { type: 'button', class: 'mini', 'aria-label': 'Nach oben', text: '↑', disabled: i === 0, onclick: () => verschieben(i, -1) }),
+          h('button', { type: 'button', class: 'mini', 'aria-label': 'Nach unten', text: '↓', disabled: i === r.stopps.length - 1, onclick: () => verschieben(i, 1) }),
+          h('button', { type: 'button', class: 'mini gefahr', 'aria-label': 'Stopp entfernen', icon: 'zu', onclick: () => { r.stopps.splice(i, 1); geaendert(); zeichnen(); } }))),
+      h('div', { class: 'feld' }, h('label', { for: id, text: 'Ort' }), ort),
+      h('div', { class: 'zwei' }, feld('Datum', datum), feld('Anreise', verkehr)),
+      feld('Album', album),
+      feld('Notiz', notiz));
+  };
+  zeichnen();
+
+  const speichern = async () => {
+    if (!r.titel.trim()) { meldung('Bitte einen Titel eingeben.', 'fehler'); titel.focus(); return; }
+    const ohneOrt = r.stopps.filter(st => !st.ort).length;
+    try {
+      const antwort = await api('reise_speichern', { daten: r });
+      const neu = !r.nr;
+      Object.assign(r, antwort.reise);
+      const liste = STAND.reisen || (STAND.reisen = []);
+      const i = liste.findIndex(x => x.nr === r.nr);
+      if (i >= 0) liste[i] = structuredClone(antwort.reise); else liste.push(structuredClone(antwort.reise));
+      ungespeichert = false;
+      standEl.textContent = `Reise ${pad(r.nr, 2)} · gespeichert`;
+      meldung(ohneOrt ? `Gespeichert. ${ohneOrt} Stopp${ohneOrt === 1 ? '' : 's'} ohne Ort wurde${ohneOrt === 1 ? '' : 'n'} weggelassen.` : 'Reise gespeichert.');
+      if (neu) location.replace(`#/reise/${r.nr}`);
+      else zeichnen();
+    } catch (err) { meldung(err.message, 'fehler'); }
+  };
+  let loeschenBereit = false;
+  const loeschenKnopf = h('button', { type: 'button', class: 'link gefahr', text: 'Reise löschen', onclick: async () => {
+    if (!loeschenBereit) { loeschenBereit = true; loeschenKnopf.textContent = 'Wirklich löschen? Nochmals tippen'; setTimeout(() => { loeschenBereit = false; loeschenKnopf.textContent = 'Reise löschen'; }, 4000); return; }
+    try { await api('reise_loeschen', { daten: { nr: r.nr } }); STAND.reisen = (STAND.reisen || []).filter(x => x.nr !== r.nr); ungespeichert = false; meldung('Reise gelöscht.'); location.hash = '#/reisen'; } catch (err) { meldung(err.message, 'fehler'); }
+  } });
+
+  seite(
+    h('header', { class: 'kopf schmal' },
+      h('a', { class: 'zurueck', href: '#/reisen' }, h('span', { icon: 'links' }), h('span', { text: 'Reisen' })),
+      standEl),
+    h('div', { class: 'formular' },
+      ueberschrift,
+      feld('Titel', titel),
+      feld('Text', text),
+      statusFeld,
+      h('h2', { class: 'label abstand', text: 'Stopps' }),
+      h('p', { class: 'hinweis', text: 'Reihenfolge = Route. Bilder sind optional: Stopps ohne Album erscheinen als Textblatt.' }),
+      stoppsEl,
+      knopf('Reise speichern', speichern, 'knopf voll'),
+      r.nr ? loeschenKnopf : null),
+    navigation('reisen'));
+  if (!r.nr) titel.focus();
 }
 
 /* ---------- Routing ---------- */
@@ -777,6 +968,8 @@ function route() {
   if (a === 'album') albumAnsicht(b === 'neu' ? null : Number(b));
   else if (a === 'einstellungen') einstellungenAnsicht();
   else if (a === 'freigaben') freigabenAnsicht();
+  else if (a === 'reisen') reisenAnsicht();
+  else if (a === 'reise') reiseAnsicht(b === 'neu' ? null : Number(b));
   else listeAnsicht();
   letzterHash = location.hash;
 }

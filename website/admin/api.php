@@ -137,12 +137,20 @@ if ($aktion === 'anmelden' && $methode === 'POST') {
     $e = eingabe();
     $db = db_lesen();
     $pw = (string) ($e['passwort'] ?? '');
-    if (empty($db['passwort']) || !password_verify($pw, (string) $db['passwort'])) {
+    $email = mb_strtolower(trim((string) ($e['email'] ?? '')));
+    $gespeichert = mb_strtolower((string) ($db['email'] ?? ''));
+    // Ist eine Anmelde-E-Mail hinterlegt, muss sie passen (gleiche Meldung wie beim Passwort, nichts verraten)
+    $emailOk = $gespeichert === '' || hash_equals($gespeichert, $email);
+    if (empty($db['passwort']) || !password_verify($pw, (string) $db['passwort']) || !$emailOk) {
         versuch_merken(false);
         usleep(400000);
-        fehler('Das Passwort ist falsch.', 403);
+        fehler($gespeichert === '' ? 'Das Passwort ist falsch.' : 'E-Mail oder Passwort ist falsch.', 403);
     }
     versuch_merken(true);
+    // erste Anmeldung mit E-Mail: als Anmelde-E-Mail übernehmen
+    if ($gespeichert === '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        mit_db(function (array &$db) use ($email) { $db['email'] = $email; });
+    }
     if (password_needs_rehash((string) $db['passwort'], defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT)) {
         mit_db(function (array &$db) use ($pw) { $db['passwort'] = hash_erzeugen($pw); });
     }
@@ -179,6 +187,8 @@ if ($aktion === 'daten') {
         'naechstesAlbum' => $db['naechstesAlbum'],
         'nummern'       => (object) nummern($db),
         'freigaben'     => $db['freigaben'] ?? [],
+        'reisen'        => $db['reisen'] ?? [],
+        'email'         => (string) ($db['email'] ?? ''),
         'besitzer'      => $db['besitzerToken'] ?? besitzer_token(),
         'reihenfolge'   => array_map(fn($a) => (int) $a['nr'], zeitlich_ordnen($db['alben'])),
         'format'        => bild_format(),
@@ -257,6 +267,16 @@ if ($aktion === 'album_loeschen' && $methode === 'POST') {
             $f['alben'] = array_values(array_filter($f['alben'] ?? [], fn($x) => (int) $x !== $nr));
         }
         unset($f);
+        // Verknüpfungen in Reisen lösen, die Stopps bleiben
+        foreach ($db['reisen'] as &$r) {
+            foreach ($r['stopps'] as &$st) {
+                if ((int) ($st['album'] ?? 0) === $nr) {
+                    $st['album'] = null;
+                }
+            }
+            unset($st);
+        }
+        unset($r);
     });
     ordner_loeschen(MEDIEN . '/' . $nr);
     antwort(['ok' => true]);
@@ -485,6 +505,62 @@ if ($aktion === 'passwort' && $methode === 'POST') {
     session_regenerate_id(true);
     // neues Passwort: auch die Besitzeransicht auf anderen Geräten beenden
     antwort(['ok' => true, 'besitzer' => besitzer_token(true)]);
+}
+
+if ($aktion === 'reise_speichern' && $methode === 'POST') {
+    $e = eingabe();
+    $titel = text($e['titel'] ?? '', 80);
+    if ($titel === '') {
+        fehler('Bitte einen Titel eingeben.');
+    }
+    $nr = isset($e['nr']) ? (int) $e['nr'] : 0;
+    $reise = mit_db(function (array &$db) use ($nr, $titel, $e) {
+        $felder = [
+            'titel'    => $titel,
+            'text'     => text($e['text'] ?? '', 1200),
+            'status'   => ($e['status'] ?? '') === 'online' ? 'online' : 'entwurf',
+            'stopps'   => stopps_bereinigen($e['stopps'] ?? [], array_map(fn($a) => (int) $a['nr'], $db['alben'])),
+            'geaendert' => date('c'),
+        ];
+        if ($nr > 0) {
+            foreach ($db['reisen'] as &$r) {
+                if ((int) $r['nr'] === $nr) {
+                    $r = array_merge($r, $felder);
+                    return $r;
+                }
+            }
+            unset($r);
+            fehler('Reise nicht gefunden.', 404);
+        }
+        $neu = ['nr' => (int) ($db['naechsteReise'] ?? 1), 'erstellt' => date('c')] + $felder;
+        $db['naechsteReise'] = $neu['nr'] + 1;
+        $db['reisen'][] = $neu;
+        return $neu;
+    });
+    antwort(['ok' => true, 'reise' => $reise]);
+}
+
+if ($aktion === 'reise_loeschen' && $methode === 'POST') {
+    $nr = (int) (eingabe()['nr'] ?? 0);
+    mit_db(function (array &$db) use ($nr) {
+        $db['reisen'] = array_values(array_filter($db['reisen'], fn($r) => (int) $r['nr'] !== $nr));
+    });
+    antwort(['ok' => true]);
+}
+
+/* Anmelde-E-Mail ändern (mit Passwort bestätigen); leer = ohne E-Mail anmelden */
+if ($aktion === 'email' && $methode === 'POST') {
+    $e = eingabe();
+    $db = db_lesen();
+    if (!password_verify((string) ($e['passwort'] ?? ''), (string) $db['passwort'])) {
+        fehler('Das Passwort ist falsch.', 403);
+    }
+    $email = mb_strtolower(trim((string) ($e['email'] ?? '')));
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        fehler('Bitte eine gültige E-Mail-Adresse eingeben.');
+    }
+    mit_db(function (array &$db) use ($email) { $db['email'] = $email === '' ? null : $email; });
+    antwort(['ok' => true, 'email' => $email]);
 }
 
 if ($aktion === 'ort') {

@@ -114,6 +114,20 @@ Die Vorlagen sind keine Rechtsberatung.
 
 ---
 
+## Reisen
+
+Unter **Reisen** (Verwaltung) legst du geplante oder vergangene Reisen an:
+
+- **Titel**, optional ein kurzer **Text**, **Status** Entwurf oder Online. Online heißt: auf der Website sichtbar, auch wenn die Reise erst geplant ist.
+- **Stopps** in der Reihenfolge der Route: Ort (Suche wie bei Alben), ein Datum, wie ihr angereist seid, optional ein **Album** mit den Fotos dieses Stopps und eine **Notiz**. Stopps ohne Album erscheinen auf der Website als Textblatt.
+- Mit ↑ und ↓ sortierst du die Stopps um. **Reise speichern** nicht vergessen.
+
+Auf der Website schaltet der Schalter oben rechts zwischen **Alben** und **Routen** um. Im Routen-Modus zeigen Globus, Zeitstrahl und Kacheln die Reisen; ein Tipp auf eine Reise öffnet Karte und alle Fotos zum Durchwischen.
+
+## Anmelden auf der Website
+
+Das Personensymbol unten rechts öffnet die **Einstellungen**. Dort meldest du dich mit E-Mail und Passwort an (dasselbe Passwort wie in der Verwaltung). Die erste Anmeldung mit E-Mail speichert die Adresse; ändern kannst du sie in der Verwaltung unter Einstellungen. Angemeldet führt das Kamera-Symbol unten zu „Neues Album“ und „Neue Reise“, die Einstellungen zu Alben, Reisen, Freigaben und Konto.
+
 ## Freigabelinks
 
 Jedes Album hat einen Status: **Entwurf** (nirgends sichtbar), **Mit Link** (nur für Freigaben) oder **Online** (für alle).
@@ -125,7 +139,7 @@ Unter **Freigaben** legst du beliebig viele geheime Links an, zum Beispiel „Fa
 - **Neuen Link erzeugen:** Der bisherige Link funktioniert danach nicht mehr (zum Beispiel, wenn er weitergegeben wurde).
 - **Freigabe löschen:** Link und Auswahl werden entfernt.
 
-**Du selbst siehst alles:** Sobald du in der Verwaltung angemeldet bist, zeigt die Website auf diesem Gerät alle Alben – auch Entwürfe und „Mit Link“ –, egal mit welcher Adresse sie geöffnet wird. Das gilt auch für die Web-App vom Home-Bildschirm: dort einmal über „Verwaltung“ (unten im Kontaktbogen) anmelden. Abmelden beendet das auf dem Gerät; ein neues Passwort beendet es auf allen Geräten.
+**Du selbst siehst alles:** Sobald du in der Verwaltung angemeldet bist, zeigt die Website auf diesem Gerät alle Alben – auch Entwürfe und „Mit Link“ –, egal mit welcher Adresse sie geöffnet wird. Das gilt auch für die Web-App vom Home-Bildschirm: dort einmal über die Einstellungen (Personensymbol unten rechts) anmelden. Abmelden beendet das auf dem Gerät; ein neues Passwort beendet es auf allen Geräten.
 
 Die Bilddateien selbst sind nicht verschlüsselt: Wer eine genaue Bildadresse kennt, kann ein Bild laden. Die Freigaben verhindern, dass Alben auf der Website auftauchen.
 

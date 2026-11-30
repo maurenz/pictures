@@ -24,8 +24,11 @@ const ICON = {
   info: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.1"/></svg>`,
   kontrast: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5.99 18.01A8.5 8.5 0 0 1 18.01 5.99Z" fill="currentColor" stroke="none"/></svg>`,
   zu: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>`,
+  foto: `<svg width="20" height="20" viewBox="0 0 24 24" ${S}><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M4 16.5l4.5-4.5 3.5 3.5 2.5-2.5 5 5"/><circle cx="15.5" cy="9.5" r="1.4"/></svg>`,
+  route: `<svg width="20" height="20" viewBox="0 0 24 24" ${S}><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M8.2 17.2C14 15.5 9 9 15.8 6.8" stroke-dasharray="2.5 2.5"/></svg>`,
+  pfeil: `<svg width="18" height="18" viewBox="0 0 24 24" ${S}><path d="M9 6l6 6-6 6"/></svg>`,
 };
-const ANSICHT_NAME = { zeit: 'Zeitstrahl', globus: 'Globus', bogen: 'Kontaktbogen' };
+const ANSICHT_NAME = { zeit: 'Zeitstrahl', globus: 'Globus', bogen: 'Kacheln', einst: 'Einstellungen' };
 
 function h(tag, attrs = {}, ...kinder) {
   const el = document.createElement(tag);
@@ -71,7 +74,7 @@ async function datenLaden() {
   if (besitzer && FREIGABE_MUSTER.test(besitzer)) {
     try {
       const r = await fetch(`data/f/${besitzer}.json`, { cache: 'no-cache' });
-      if (r.ok) return await r.json();
+      if (r.ok) { app.besitzer = true; return await r.json(); }
       if (r.status === 404) speicher.weg('besitzer'); // Passwort gewechselt: Ansicht beendet
     } catch { /* weiter wie ohne Anmeldung */ }
   }
@@ -150,7 +153,7 @@ function ortAnders(a) {
 }
 
 function titelBlock(a) {
-  const ort = ortAnders(a);
+  const ort = a.istReise ? a.unter : ortAnders(a);
   return h('span', { class: 'titel' }, h('span', { class: 'titel-text', text: a.titel }), ort ? h('span', { class: 'titel-ort', text: ort }) : null);
 }
 
@@ -165,6 +168,64 @@ function datenVorbereiten(roh) {
     a.titelfoto = a.fotos.find(f => f.nr === a.titelbild) || a.fotos[0];
   }
   return alben;
+}
+
+/* ---------- Reisen ---------- */
+
+const datumKurz = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+function zeitraumText(start, ende) {
+  if (!start) return '';
+  const [j1, m1, t1] = [start.slice(0, 4), start.slice(5, 7), start.slice(8, 10)];
+  const [j2, m2, t2] = [ende.slice(0, 4), ende.slice(5, 7), ende.slice(8, 10)];
+  if (start === ende) return `${t1}.${m1}.${j1}`;
+  if (j1 !== j2) return `${t1}.${m1}.${j1} – ${t2}.${m2}.${j2}`;
+  if (m1 !== m2) return `${t1}.${m1}. – ${t2}.${m2}.${j1}`;
+  return `${t1}.–${t2}.${m1}.${j1}`;
+}
+
+/* Reisen aus den Daten: Stopps mit Ort, verknüpfte Alben als Objekte, Zeitraum, geplant oder vergangen.
+   Reihenfolge wie im Zeitstrahl: geplante (nächste zuerst), dann vergangene (neueste zuerst), ohne Datum zuletzt. */
+function reisenVorbereiten(roh, alben) {
+  const nachNr = new Map(alben.map(a => [a.nr, a]));
+  const heute = new Date().toISOString().slice(0, 10);
+  const reisen = [];
+  for (const r of roh.reisen || []) {
+    const stopps = (r.stopps || []).filter(s => s.ort && Number.isFinite(s.ort.lat) && Number.isFinite(s.ort.lon))
+      .map((s, i) => ({ ...s, i, album: s.album ? nachNr.get(s.album) || null : null }));
+    if (!stopps.length) continue;
+    const daten = stopps.map(s => s.datum).filter(Boolean).sort();
+    const start = daten[0] || '', ende = daten[daten.length - 1] || '';
+    const geplant = !!start && start > heute;
+    const monat = start ? Number(start.slice(5, 7)) : 0;
+    const fotos = stopps.reduce((n, s) => n + (s.album ? s.album.fotos.length : 0), 0);
+    reisen.push({
+      istReise: true, nr: r.nr, titel: r.titel, text: r.text || '', stopps, start, ende, geplant, fotos,
+      jahr: start ? Number(start.slice(0, 4)) : null, monat, mon: MON[monat - 1] || '', monatLang: MONATE[monat - 1] || '',
+      gruppe: geplant ? 'geplant' : (start ? `j${start.slice(0, 4)}` : 'offen'),
+      gruppeName: geplant ? 'Geplant' : (start ? start.slice(0, 4) : 'Ohne Datum'),
+      zeitraum: zeitraumText(start, ende),
+      unter: [zeitraumText(start, ende), anzahl(stopps.length, 'Stopp', 'Stopps')].filter(Boolean).join(' · '),
+    });
+  }
+  const wert = r => (r.geplant ? 0 : r.start ? 1 : 2);
+  reisen.sort((a, b) => wert(a) - wert(b) || (a.geplant ? a.start.localeCompare(b.start) : b.start.localeCompare(a.start)) || b.nr - a.nr);
+  reisen.forEach((r, i) => { r.rang = i; });
+  return reisen;
+}
+
+/* Globuspunkte im Routen-Modus: jeder Stopp ein Ort, der zu seiner Reise gehört */
+function reisePunkteBilden(reisen) {
+  const laender = new Map();
+  for (const r of reisen) {
+    for (const s of r.stopps) {
+      const lk = s.ort.land || `R${r.nr}`;
+      if (!laender.has(lk)) laender.set(lk, { land: lk, name: s.ort.landName || s.ort.name, orte: [] });
+      laender.get(lk).orte.push({ key: `R:${r.nr}:${s.i}`, typ: 'ort', name: s.ort.name, land: lk, landName: laender.get(lk).name, regionen: [], lat: s.ort.lat, lon: s.ort.lon, alben: [r], stopp: s });
+    }
+  }
+  const zoom = new Map(), orte = [];
+  for (const l of laender.values()) { zoom.set(l.land, l); orte.push(...l.orte); }
+  return { orte, zoom, baum: ortBaum(orte) };
 }
 
 function bildUrl(album, foto, groesse) {
@@ -247,7 +308,7 @@ function ortBaum(orte) {
       key: `G:${n++}`, typ: 'gruppe', kinder: [a, b], orte: alle,
       d: Math.max(best, a.d, b.d),
       lat: mittel(alle.map(o => o.lat)), lon: mittelLon(alle.map(o => o.lon)),
-      alben: alle.flatMap(o => o.alben).sort((x, y) => x.rang - y.rang),
+      alben: [...new Set(alle.flatMap(o => o.alben))].sort((x, y) => x.rang - y.rang),
       name: gruppenName(alle),
     };
   }
@@ -412,7 +473,11 @@ class Globus {
     // Reihenfolge: graue Flächen, grauer Kugelrand, schwarze Linien (Rand bleibt hinter den Konturen sichtbar)
     this.laenderG = svgEl('g', { class: 'laender' });
     this.grenzenG = svgEl('g', { class: 'grenzen' });
-    this.svg.append(defs, this.laenderG, this.kugel, this.grenzenG, this.land, this.horizont);
+    // Routen (Modus „Routen“): vergangene durchgezogen, geplante gestrichelt, ausgewählte orange
+    this.routeVoll = svgEl('path', { class: 'route' });
+    this.routeGeplant = svgEl('path', { class: 'route geplant' });
+    this.routeHervor = svgEl('path', { class: 'route hervor' });
+    this.svg.append(defs, this.laenderG, this.kugel, this.grenzenG, this.land, this.routeGeplant, this.routeVoll, this.routeHervor, this.horizont);
     this.punkteEl = h('div', { class: 'punkte' });
     // Namensschilder in eigener Ebene über allen Punkten (jeder Punkt ist durch transform eine eigene Stapelebene)
     this.namenEl = h('div', { class: 'namen' });
@@ -690,6 +755,12 @@ class Globus {
       p.setAttribute('d', this.pfad(nurSichtbar(fein ? t : t110)) || '');
       l.setAttribute('d', this.glatt(nurSichtbar(fein ? lt : lt110, 'MultiLineString')));
     }
+    // Routen als Großkreisbögen zwischen den Stopps
+    const linien = liste => ({ type: 'MultiLineString', coordinates: liste.filter(r => r.stopps.length > 1).map(r => r.stopps.map(st => [st.ort.lon, st.ort.lat])) });
+    const routen = this.routen || [];
+    this.routeVoll.setAttribute('d', this.pfad(linien(routen.filter(r => !r.geplant))) || '');
+    this.routeGeplant.setAttribute('d', this.pfad(linien(routen.filter(r => r.geplant))) || '');
+    this.routeHervor.setAttribute('d', this.pfad(linien((this.hervorAlben || []).filter(a => a.istReise))) || '');
     // Orte, die weiter als ABSTAND Pixel auseinanderliegen, getrennt zeigen
     const theta = Globus.ABSTAND / (this.r * this.skala);
     if (theta !== this.theta) { this.theta = theta; this.punkteSetzen(this.schnitt(theta)); }
@@ -888,6 +959,30 @@ class Globus {
       const an = !!alben && alben.length > 0 && p.alben.some(a => alben.includes(a));
       knopf.classList.toggle('hervor', an);
     }
+    if (this.routen) this.planen();
+  }
+
+  /* Modus wechseln: andere Punkte (Alben oder Stopps), Länderflächen passend dazu */
+  punkteWechseln(punkte) {
+    if (punkte === this.punkte) return;
+    this.punkte = punkte;
+    for (const k of this.knoepfe.values()) { k.remove(); k.label.remove(); }
+    this.knoepfe = new Map();
+    this.theta = null;
+    this.sicht = '';
+    this.hervorAlben = null;
+    if (this.laender) {
+      this.laenderG.replaceChildren();
+      this.grenzenG.replaceChildren();
+      this.relevanteLaender();
+    }
+    this.planen();
+  }
+
+  routenSetzen(reisen) {
+    this.routen = reisen;
+    this.svg.classList.toggle('mit-routen', !!reisen);
+    this.planen();
   }
 
   ziehenEinrichten() {
@@ -1069,24 +1164,31 @@ const app = {
 
 function zeitstrahlBauen(alben) {
   const el = h('div', { class: 'zeitstrahl' });
+  if (!alben.length) { el.append(h('p', { class: 'leer', text: 'Noch nichts veröffentlicht.' })); return el; }
   let jahr = null, sektion = null;
   for (const a of alben) {
-    if (a.jahr !== jahr) {
-      jahr = a.jahr;
-      sektion = h('section', { class: 'jahr', 'aria-label': String(jahr) },
+    // Alben nach Jahr, Reisen nach „Geplant“, Jahr oder „Ohne Datum“
+    const gruppe = a.istReise ? a.gruppe : a.jahr;
+    if (gruppe !== jahr) {
+      jahr = gruppe;
+      const name = a.istReise ? a.gruppeName : String(a.jahr);
+      sektion = h('section', { class: 'jahr', 'aria-label': name },
         h('span', { class: 'linie', 'aria-hidden': 'true' }),
-        h('div', { class: 'jahr-label zahl', text: String(jahr) }));
+        h('div', { class: 'jahr-label zahl', text: name }));
       el.append(sektion);
     }
-    const eintrag = h('a', { class: 'eintrag', href: `#/album/${a.nr}`, 'data-nr': a.nr, 'aria-label': `${a.titel}, ${a.monatLang} ${a.jahr}` },
+    const eintrag = h('a', { class: `eintrag${a.geplant ? ' geplant' : ''}`, href: a.istReise ? `#/reise/${a.nr}` : `#/album/${a.nr}`, 'data-nr': a.nr, 'aria-label': a.istReise ? `${a.titel}, ${a.unter}` : `${a.titel}, ${a.monatLang} ${a.jahr}` },
       h('span'),
       h('span', { class: 'punkt', 'aria-hidden': 'true' }),
       titelBlock(a),
       h('span', { class: 'monat', text: a.mon, 'aria-hidden': 'true' }));
-    if (MAUS.matches) {
+    if (MAUS.matches && !a.istReise) {
       eintrag.addEventListener('mouseenter', e => { app.hoverAlbum(a); vorschauZeigen(a, e); });
       eintrag.addEventListener('mousemove', vorschauBewegen);
       eintrag.addEventListener('mouseleave', () => { app.hoverAlbum(null); vorschauVerbergen(); });
+    } else if (MAUS.matches) {
+      eintrag.addEventListener('mouseenter', () => app.hoverAlbum(a));
+      eintrag.addEventListener('mouseleave', () => app.hoverAlbum(null));
     }
     sektion.append(eintrag);
   }
@@ -1125,7 +1227,7 @@ function zeitstrahlStarten(el) {
   const teile = [];
   let pos = 0;
   [...el.querySelectorAll('.jahr')].forEach((s, i) => {
-    if (i) pos += 6;
+    if (i) pos += 14;
     teile.push({ s, start: pos, hoehe: s.offsetHeight, linie: s.querySelector('.linie') });
     pos += s.offsetHeight;
   });
@@ -1168,21 +1270,33 @@ function vorschauBewegen(e) {
 }
 function vorschauVerbergen() { if (vorschauEl) vorschauEl.classList.remove('an'); }
 
-function bogenBauen(alben) {
+/* Kacheln: je Album (oder im Routen-Modus je Reise, Fotos aller Stopps in Routenfolge) */
+function bogenEintraege() {
+  if (app.modus === 'routen') {
+    return app.reisen.map(r => ({
+      nrText: '', titel: r.titel, datum: r.zeitraum,
+      fotos: r.stopps.flatMap(st => (st.album ? st.album.fotos.map((f, k) => ({ album: st.album, f, k })) : [])),
+    })).filter(e => e.fotos.length);
+  }
+  return ALBEN.map(a => ({ nrText: a.nrText, titel: a.titel, datum: `${a.mon} ${a.jahr}`, fotos: a.fotos.map((f, k) => ({ album: a, f, k })) }));
+}
+
+function bogenBauen(eintraege) {
   const el = h('div', { class: 'bogen' });
+  if (!eintraege.length) { el.append(h('p', { class: 'leer', text: app.modus === 'routen' ? 'Noch keine Reise mit Fotos.' : 'Noch nichts veröffentlicht.' })); return el; }
   let i = 0;
-  for (const a of alben) {
+  for (const e of eintraege) {
     const raster = h('div', { class: 'bogen-raster' });
-    a.fotos.forEach((f, k) => {
+    for (const { album: a, f, k } of e.fotos) {
       raster.append(h('a', { class: 'bogen-foto', href: `#/album/${a.nr}/${k + 1}`, 'aria-label': `Foto ${a.nrText}/${pad(k + 1, 3)}`, style: { animationDelay: `${Math.min(i++ * 0.025, 1.2)}s` } },
         h('span', { class: 'bild' }, h('img', { src: bildUrl(a, f, 400), alt: '', loading: 'lazy', decoding: 'async', width: f.w, height: f.h, style: platzhalter(f) })),
         h('span', { class: 'fnr zahl', text: `${a.nrText}/${pad(k + 1, 3)}` })));
-    });
-    el.append(h('section', { class: 'bogen-album', 'aria-label': a.titel },
+    }
+    el.append(h('section', { class: 'bogen-album', 'aria-label': e.titel },
       h('div', { class: 'bogen-kopf' },
-        h('span', { class: 'nr zahl', text: a.nrText }),
-        h('span', { class: 'titel', text: a.titel }),
-        h('span', { class: 'datum', text: `${a.mon} ${a.jahr}` })),
+        e.nrText ? h('span', { class: 'nr zahl', text: e.nrText }) : null,
+        h('span', { class: 'titel', text: e.titel }),
+        h('span', { class: 'datum', text: e.datum })),
       raster));
   }
   return el;
@@ -1200,6 +1314,14 @@ function details(alben, mitLaendern) {
   return teile.join(' · ');
 }
 
+function detailsReisen(reisen) {
+  const stopps = reisen.reduce((n, r) => n + r.stopps.length, 0);
+  const geplant = reisen.filter(r => r.geplant).length;
+  const teile = [anzahl(reisen.length, 'Reise', 'Reisen'), anzahl(stopps, 'Stopp', 'Stopps')];
+  if (geplant) teile.push(`${geplant} geplant`);
+  return teile.join(' · ');
+}
+
 function globusAnsichtBauen(alben, punkte) {
   const el = h('div', { class: 'globus-ansicht' });
   const mitOrt = alben.filter(a => a.hatOrt);
@@ -1211,9 +1333,10 @@ function globusAnsichtBauen(alben, punkte) {
   app.globusInfo.append(zahlEl, titelEl);
   let titelJetzt = '';
   const infoSetzen = s => {
-    const liste = s.alben || mitOrt;
+    const routen = app.modus === 'routen';
+    const liste = s.alben || (routen ? app.reisen : mitOrt);
     const titel = (s.land ? s.land.name : s.region) || '';
-    const text = details(liste, !s.land);
+    const text = routen ? detailsReisen(liste) : details(liste, !s.land);
     if (titel !== titelJetzt) {
       const dauer = titelWechseln(titelEl, titelJetzt, titel);
       titelJetzt = titel;
@@ -1236,7 +1359,7 @@ function globusAnsichtBauen(alben, punkte) {
     filterSetzen();
   };
   app.globus = new Globus(punkte, mitOrt[0]?.ort, {
-    album: a => { location.hash = `#/album/${a.nr}`; },
+    album: a => { location.hash = a.istReise ? `#/reise/${a.nr}` : `#/album/${a.nr}`; },
     // Handy: Liste unten; Desktop: Auswahl filtert den Zeitstrahl links
     liste: p => { if (DESKTOP.matches) auswaehlen(p); else blattZeigen(p); },
     sicht: infoSetzen,
@@ -1255,6 +1378,7 @@ function globusAnsichtBauen(alben, punkte) {
     },
   });
   infoSetzen({ gezoomt: false, land: null, alben: null });
+  app.infoNeu = () => infoSetzen(app.globus.gezoomt ? letzteSicht : { gezoomt: false, land: null, alben: null });
   el.append(app.globus.el, app.globusInfo, app.zurueckKnopf);
   return el;
 }
@@ -1267,15 +1391,15 @@ function blattZeigen(p) {
     // Jahreszahl wie im Zeitstrahl nur beim obersten Album eines Jahres
     const neuesJahr = a.jahr !== jahr;
     jahr = a.jahr;
-    liste.append(h('a', { class: 'eintrag', href: `#/album/${a.nr}`, 'aria-label': `${a.titel}, ${a.monatLang} ${a.jahr}` },
-      h('span', { class: 'jahrzahl zahl', text: neuesJahr ? String(a.jahr) : '' }),
+    liste.append(h('a', { class: 'eintrag', href: a.istReise ? `#/reise/${a.nr}` : `#/album/${a.nr}`, 'aria-label': a.istReise ? `${a.titel}, ${a.unter}` : `${a.titel}, ${a.monatLang} ${a.jahr}` },
+      h('span', { class: 'jahrzahl zahl', text: neuesJahr && a.jahr ? String(a.jahr) : '' }),
       h('span', { class: 'punkt', 'aria-hidden': 'true' }),
       titelBlock(a),
       h('span', { class: 'monat', text: a.mon, 'aria-hidden': 'true' })));
   }
   app.blatt = h('section', { class: 'blatt', 'aria-label': `Alben in ${p.name}` },
     h('button', { class: 'blatt-zu', 'aria-label': 'Schließen', icon: 'zu', onclick: () => blattSchliessen() }),
-    h('div', { class: 'blatt-kopf' }, h('h3', { text: p.name }), h('span', { class: 'zahl', text: anzahl(p.alben.length, 'Album', 'Alben') })),
+    h('div', { class: 'blatt-kopf' }, h('h3', { text: p.name }), h('span', { class: 'zahl', text: p.alben[0] && p.alben[0].istReise ? anzahl(p.alben.length, 'Reise', 'Reisen') : anzahl(p.alben.length, 'Album', 'Alben') })),
     // höchstens fünf Alben sichtbar, der Rest per Scrollen
     h('div', { class: 'blatt-scroll' }, liste));
   app.globusAnsicht.append(app.blatt);
@@ -1401,42 +1525,76 @@ app.hoverAlbum = a => {
   if (!app.globus) return;
   if (!a) { app.globus.hervorheben(null); return; }
   app.globus.hervorheben([a]);
-  if (a.hatOrt) {
-    const p = app.punkte.orte.find(o => o.alben.includes(a));
+  if (a.hatOrt || a.istReise) {
+    const p = app.globus.punkte.orte.find(o => o.alben.includes(a));
     if (p) app.globus.drehenZu(p);
   }
 };
 
-/* ---------- Umschalter ---------- */
+/* ---------- Leiste unten und Schalter Alben/Routen ---------- */
 
-function umschalterBauen() {
-  const keys = DESKTOP.matches ? ['globus', 'bogen'] : ['zeit', 'globus', 'bogen'];
-  const knopf = h('span', { class: 'knopf', 'aria-hidden': 'true' }, ...keys.map(k => h('span', { 'data-k': k, icon: k })));
-  const el = h('div', { class: 'umschalter', role: 'group', 'aria-label': 'Ansicht wählen' }, knopf,
-    ...keys.map(k => h('button', { 'data-k': k, 'aria-label': ANSICHT_NAME[k], 'aria-pressed': 'false', icon: k, onclick: () => { location.hash = `#/${k}`; } })));
-  el.keys = keys;
+function leisteSetzen(ansicht) {
+  const k = DESKTOP.matches && ansicht === 'zeit' ? 'globus' : ansicht;
+  for (const t of document.querySelectorAll('.leiste .tab')) {
+    const an = t.dataset.k === k;
+    t.classList.toggle('an', an);
+    if (an) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  }
+}
+
+function modusKnopfBauen() {
+  const knopf = h('span', { class: 'modus-knopf', 'aria-hidden': 'true' });
+  const text = h('span', { class: 'modus-text' });
+  const el = h('button', { class: 'modus', type: 'button', role: 'switch', 'aria-label': 'Routen anzeigen', onclick: () => modusSetzen(app.modus === 'routen' ? 'alben' : 'routen') }, knopf, text);
+  el.setzen = m => {
+    el.classList.toggle('routen', m === 'routen');
+    el.setAttribute('aria-checked', String(m === 'routen'));
+    knopf.innerHTML = ICON[m === 'routen' ? 'route' : 'foto'];
+    text.textContent = m === 'routen' ? 'Routen' : 'Alben';
+  };
   return el;
 }
-function umschalterSetzen(ansicht) {
-  const el = app.umschalter;
-  const k = DESKTOP.matches && ansicht === 'zeit' ? 'globus' : ansicht;
-  const i = Math.max(0, el.keys.indexOf(k));
-  el.querySelector('.knopf').style.transform = `translateX(${i * 50}px)`;
-  el.querySelectorAll('.knopf span').forEach(s => s.classList.toggle('an', s.dataset.k === k));
-  el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+
+/* Inhalt umschalten: Alben (wie bisher) oder Reisen mit Routen – in Globus, Zeitstrahl und Kacheln */
+function modusSetzen(m) {
+  if (m === 'routen' && !app.reisen.length) m = 'alben';
+  const neu = m !== app.modus;
+  app.modus = m;
+  speicher.schreib('modus', m);
+  if (app.modusKnopf) app.modusKnopf.setzen(m);
+  if (!neu || !app.globus) return;
+  blattSchliessen(true);
+  app.auswahl = null;
+  const z = m === 'routen' ? app.zeitRouten : app.zeitAlben;
+  if (z !== app.zeitstrahl) {
+    zeitstrahlFiltern(null);
+    app.zeitstrahl.replaceWith(z);
+    app.zeitstrahl = z;
+    if (z.offsetParent) zeitstrahlNeu(z);
+  }
+  app.globus.punkteWechseln(m === 'routen' ? app.reisePunkte : app.punkte);
+  app.globus.routenSetzen(m === 'routen' ? app.reisen : null);
+  app.infoNeu();
+  if (app.bogen) {
+    const b = bogenBauen(bogenEintraege());
+    app.bogen.replaceWith(b);
+    app.bogen = b;
+    if (b.offsetParent) requestAnimationFrame(() => b.classList.add('laeuft'));
+  }
+  requestAnimationFrame(verlaufPruefen);
 }
 
 function ansichtSetzen(neu) {
   if (DESKTOP.matches && neu === 'zeit') neu = 'globus';
   const alt = app.ansicht;
   app.ansicht = neu;
-  umschalterSetzen(neu);
+  leisteSetzen(neu);
   document.documentElement.classList.toggle('fest', neu === 'globus');
-  document.documentElement.classList.toggle('ohne-fuss', neu === 'zeit');
-  if (neu === 'globus') window.scrollTo(0, 0);
-  const reihenfolge = ['zeit', 'globus', 'bogen'];
+  document.documentElement.classList.toggle('in-einst', neu === 'einst');
+  if (neu === 'globus' || neu !== alt) window.scrollTo(0, 0);
+  const reihenfolge = ['zeit', 'globus', 'bogen', 'einst'];
   const zeitWarAn = !!app.zeitstrahl && !!app.zeitstrahl.offsetParent;
-  const kombi = DESKTOP.matches && neu !== 'bogen';
+  const kombi = DESKTOP.matches && neu === 'globus';
   app.ansichten.classList.toggle('kombi', kombi);
   for (const el of app.ansichten.children) {
     const k = el.dataset.ansicht;
@@ -1446,17 +1604,251 @@ function ansichtSetzen(neu) {
     if (an && !warAn && alt && !kombi) el.classList.toggle('von-links', reihenfolge.indexOf(neu) < reihenfolge.indexOf(alt));
   }
   if (neu === 'bogen' && !app.bogen) {
-    app.bogen = bogenBauen(ALBEN);
+    app.bogen = bogenBauen(bogenEintraege());
     app.ansichten.querySelector('[data-ansicht="bogen"]').append(app.bogen);
   }
+  // Einstellungen bei jedem Öffnen neu (Anmeldestand)
+  if (neu === 'einst') app.ansichten.querySelector('[data-ansicht="einst"]').replaceChildren(einstellungenBauen());
   requestAnimationFrame(() => {
     verlaufPruefen();
     // Zeitstrahl wieder sichtbar geworden: Linie und Einträge neu aufbauen
-    if (app.zeitstrahl) (zeitWarAn ? zeitstrahlStarten : zeitstrahlNeu)(app.zeitstrahl);
+    if (app.zeitstrahl && app.zeitstrahl.offsetParent) (zeitWarAn ? zeitstrahlStarten : zeitstrahlNeu)(app.zeitstrahl);
     if (app.globus && app.globus.el.offsetParent) { app.globus.render(); app.globus.starten(); }
     if (app.bogen && app.bogen.offsetParent) app.bogen.classList.add('laeuft');
   });
   if (neu !== 'globus' && app.globus && app.globus.gezoomt) app.globus.zurWelt(true);
+}
+
+/* ================================================================== */
+/* Einstellungen                                                       */
+/* ================================================================== */
+
+/* Verwaltung ansprechen (Anmelden, Abmelden): erst Sitzungsschlüssel holen, dann senden */
+async function verwaltung(aktion, daten) {
+  let s;
+  try { s = await (await fetch('admin/api.php?aktion=status', { credentials: 'same-origin', cache: 'no-store' })).json(); } catch { throw new Error('Keine Verbindung zum Server.'); }
+  if (!s || !s.eingerichtet) throw new Error('Die Verwaltung ist noch nicht eingerichtet.');
+  const r = await fetch(`admin/api.php?aktion=${aktion}`, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'X-CSRF': s.csrf, 'Content-Type': 'application/json' }, body: JSON.stringify(daten || {}),
+  });
+  let j = null;
+  try { j = await r.json(); } catch { /* leer */ }
+  if (!r.ok || !j || !j.ok) throw new Error((j && j.fehler) || `Fehler ${r.status}`);
+  return j;
+}
+
+function einstellungenBauen() {
+  const gruppe = (titel, ...zeilen) => h('section', { class: 'einst-gruppe' }, h('h2', { text: titel }), ...zeilen);
+  const zeile = (text, href) => h('a', { class: 'einst-zeile', href }, h('span', { text }), h('span', { class: 'pfeil', icon: 'pfeil' }));
+  // Dunkles Design: noch ohne Funktion, der Schalter federt zurück
+  const schalter = h('button', { class: 'einst-schalter', type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-labelledby': 'einst-dunkel' }, h('span'));
+  schalter.addEventListener('click', () => {
+    schalter.classList.remove('wipp');
+    void schalter.offsetWidth;
+    schalter.classList.add('wipp');
+  });
+  const dunkel = h('div', { class: 'einst-zeile' }, h('span', { id: 'einst-dunkel', text: 'Dunkles Design' }), schalter);
+  const info = gruppe('Info', zeile('Über mich', '#/ueber'), zeile('Impressum', '#/impressum'), zeile('Datenschutz', '#/datenschutz'));
+  const el = h('div', { class: 'einst' }, h('h1', { text: 'Einstellungen' }));
+  app.einstEl = el;
+
+  if (app.besitzer) {
+    const abmelden = h('button', { class: 'einst-abmelden', type: 'button', text: 'Abmelden', onclick: async () => {
+      abmelden.disabled = true;
+      try { await verwaltung('abmelden'); } catch { /* Sitzung schon beendet */ }
+      speicher.weg('besitzer');
+      location.reload();
+    } });
+    el.append(h('p', { class: 'einst-status', text: 'Angemeldet' }),
+      gruppe('Verwaltung', zeile('Alben', 'admin/#/'), zeile('Reisen', 'admin/#/reisen'), zeile('Freigaben', 'admin/#/freigaben')),
+      gruppe('Persönlich', zeile('Konto', 'admin/#/einstellungen'),
+        h('div', { class: 'einst-zeile bald' }, h('span', { text: 'Benachrichtigungen' }), h('span', { class: 'bald-text', text: 'Demnächst' }))),
+      info, gruppe('Darstellung', dunkel), abmelden);
+    return el;
+  }
+
+  const email = h('input', { id: 'einst-mail', type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false' });
+  const pw = h('input', { id: 'einst-pw', type: 'password', autocomplete: 'current-password' });
+  const meldung = h('p', { class: 'einst-meldung', role: 'alert' });
+  const vergessenText = h('p', { class: 'einst-hinweis', hidden: true, text: 'Zurücksetzen per E-Mail kommt später. Bis dahin hilft die Anleitung im Abschnitt „Passwort vergessen“.' });
+  const los = h('button', { class: 'einst-anmelden', type: 'submit', text: 'Anmelden' });
+  const form = h('form', { class: 'einst-form', onsubmit: async e => {
+    e.preventDefault();
+    meldung.textContent = '';
+    los.disabled = true;
+    try {
+      const r = await verwaltung('anmelden', { email: email.value, passwort: pw.value });
+      speicher.schreib('besitzer', r.besitzer);
+      location.hash = '#/einstellungen';
+      location.reload();
+    } catch (err) {
+      meldung.textContent = err.message;
+      los.disabled = false;
+      pw.select();
+    }
+  } },
+    h('label', { for: 'einst-mail', text: 'E-Mail' }), email,
+    h('label', { for: 'einst-pw', text: 'Passwort' }), pw,
+    meldung, los,
+    h('button', { class: 'einst-vergessen', type: 'button', text: 'Passwort vergessen?', onclick: () => { vergessenText.hidden = !vergessenText.hidden; } }),
+    vergessenText);
+  el.append(gruppe('Anmelden', form), info, gruppe('Darstellung', dunkel));
+  return el;
+}
+
+/* Plus in der Leiste: abgemeldet zur Anmeldung, angemeldet Auswahl zum Erstellen */
+function plusTippen() {
+  if (!app.besitzer) {
+    if (location.hash !== '#/einstellungen') location.hash = '#/einstellungen';
+    setTimeout(() => { const f = document.getElementById('einst-mail'); if (f) f.focus({ preventScroll: false }); }, 420);
+    return;
+  }
+  aktionZeigen();
+}
+function aktionZeigen() {
+  aktionSchliessen();
+  const option = (icon, titel, unter, href) => h('a', { class: 'aktion-option', href },
+    h('span', { class: 'aktion-icon', icon }), h('span', { class: 'aktion-text' }, h('span', { text: titel }), h('span', { class: 'unter', text: unter })), h('span', { class: 'pfeil', icon: 'pfeil' }));
+  const el = h('div', { class: 'aktion', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Erstellen' },
+    h('div', { class: 'aktion-blatt' },
+      h('div', { class: 'aktion-griff', 'aria-hidden': 'true' }),
+      h('h2', { text: 'Erstellen' }),
+      option('foto', 'Neues Album', 'Fotos hochladen, Ort und Datum', 'admin/#/album/neu'),
+      option('route', 'Neue Reise', 'Stopps planen oder nachtragen', 'admin/#/reise/neu')));
+  el.addEventListener('click', e => { if (e.target === el) aktionSchliessen(); });
+  app.aktion = el;
+  document.body.append(el);
+}
+function aktionSchliessen() {
+  if (!app.aktion) return;
+  const alt = app.aktion;
+  app.aktion = null;
+  alt.classList.add('raus');
+  setTimeout(() => alt.remove(), ruhig() ? 0 : 300);
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') aktionSchliessen(); });
+
+/* ================================================================== */
+/* Reise: Karte oben, darunter alle Fotos der Reise zum Durchwischen    */
+/* ================================================================== */
+
+let LANDGEO = null;
+async function landGeo() {
+  if (!LANDGEO) {
+    // feine Küsten (wie beim Zoom auf dem Globus); die Datei ist meist schon im Zwischenspeicher
+    LANDGEO = fetch('assets/geo/laender.json').then(r => r.json()).then(t => merge(t, t.objects.countries.geometries)).catch(() => null);
+  }
+  return LANDGEO;
+}
+
+function reiseKarte(r, box, waehlen) {
+  const w = box.clientWidth || 340, hh = box.clientHeight || 240;
+  const svg = svgEl('svg', { viewBox: `0 0 ${w} ${hh}`, 'aria-hidden': 'true' });
+  const coords = r.stopps.map(st => [st.ort.lon, st.ort.lat]);
+  const c = geoCentroid({ type: 'MultiPoint', coordinates: coords });
+  const proj = geoOrthographic().rotate([-c[0], -c[1]]).clipAngle(90).precision(0.2);
+  const rand = 34;
+  if (coords.length > 1) proj.fitExtent([[rand, rand], [w - rand, hh - rand]], { type: 'MultiPoint', coordinates: coords });
+  // nicht näher als etwa eine Stadt, nicht weiter als die ganze Kugel
+  const maxS = w * 14, minS = Math.min(w, hh) * 0.45;
+  if (coords.length < 2 || proj.scale() > maxS) proj.scale(coords.length < 2 ? w * 6 : maxS).translate([w / 2, hh / 2]);
+  if (proj.scale() < minS) proj.scale(minS).translate([w / 2, hh / 2]);
+  const pfad = geoPath(proj);
+  const land = svgEl('path', { class: 'reise-land' });
+  const kugel = svgEl('path', { class: 'reise-kugel', d: pfad({ type: 'Sphere' }) || '' });
+  const route = svgEl('path', { class: `reise-route${r.geplant ? ' geplant' : ''}`, d: coords.length > 1 ? pfad({ type: 'LineString', coordinates: coords }) || '' : '' });
+  svg.append(kugel, land, route);
+  const marken = r.stopps.map((st, i) => {
+    const xy = proj([st.ort.lon, st.ort.lat]);
+    const g = svgEl('g', { class: `reise-marke${st.album ? ' voll' : ''}`, transform: `translate(${xy[0].toFixed(1)} ${xy[1].toFixed(1)})` });
+    g.append(svgEl('circle', { class: 'treffer', r: '16' }), svgEl('circle', { class: 'kern', r: '5' }));
+    g.addEventListener('click', () => waehlen(i));
+    svg.append(g);
+    return g;
+  });
+  box.replaceChildren(svg);
+  landGeo().then(geo => { if (geo) land.setAttribute('d', pfad(geo) || ''); });
+  return marken;
+}
+
+const REISE_BILD = 232;
+function reiseZeigen(nr) {
+  const r = app.reisenNachNr && app.reisenNachNr.get(nr);
+  if (!r) { location.replace('#/'); return; }
+  if (app.reise && app.reise.nr === nr) return;
+  reiseSchliessen(true);
+  const karte = h('div', { class: 'reise-karte' });
+  const streifen = h('div', { class: 'reise-streifen' });
+  const gruppen = r.stopps.map((st, i) => {
+    const kopf = h('div', { class: 'reise-stopp' },
+      h('span', { class: 'markierung', 'aria-hidden': 'true' }),
+      h('span', { class: 'name', text: st.ort.name }),
+      st.datum ? h('span', { class: 'datum zahl', text: datumKurz(st.datum) }) : null);
+    let inhalt;
+    if (st.album) {
+      inhalt = h('div', { class: 'reise-bilder' }, ...st.album.fotos.map((f, k) => h('a', {
+        class: 'reise-foto', href: `#/album/${st.album.nr}/${k + 1}`, 'aria-label': `${st.album.titel}, Foto ${k + 1}`,
+        style: { width: `${Math.round(REISE_BILD * f.w / f.h)}px` },
+      }, h('img', { src: bildUrl(st.album, f, 800), alt: '', loading: i < 2 && k < 3 ? 'eager' : 'lazy', decoding: 'async', style: platzhalter(f) }))));
+    } else {
+      inhalt = h('div', { class: 'reise-text' },
+        h('strong', { text: st.ort.name }),
+        st.datum ? h('span', { class: 'zahl', text: zeitraumText(st.datum, st.datum) }) : null,
+        st.notiz ? h('p', { text: st.notiz }) : null);
+    }
+    return h('section', { class: 'reise-gruppe', 'aria-label': st.ort.name }, kopf, inhalt);
+  });
+  streifen.append(...gruppen);
+  const meta = [r.zeitraum, anzahl(r.stopps.length, 'Stopp', 'Stopps'), r.fotos ? anzahl(r.fotos, 'Foto', 'Fotos') : '', r.geplant ? 'geplant' : ''].filter(Boolean).join(' · ');
+  const el = h('section', { class: 'reise', 'aria-label': r.titel },
+    h('div', { class: 'reise-kopf' },
+      h('button', { class: 'icon-knopf', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = app.reiseZurueck || '#/'; } }),
+      h('div', { class: 'reise-titel' }, h('h1', { text: r.titel }), h('p', { class: 'zahl', text: meta }))),
+    r.text ? h('p', { class: 'reise-intro', text: r.text }) : null,
+    karte, streifen);
+  el.nr = nr;
+  app.reise = el;
+  document.body.append(el);
+  document.documentElement.classList.add('reise-offen');
+
+  // aktiver Stopp folgt dem Durchwischen: oranger Punkt in Karte und Streifen
+  let marken = [], aktiv = -1;
+  const setzen = i => {
+    if (i === aktiv) return;
+    aktiv = i;
+    gruppen.forEach((g, k) => g.classList.toggle('an', k === i));
+    marken.forEach((m, k) => m.classList.toggle('an', k === i));
+    // aktive Marke nach vorn
+    if (marken[i]) marken[i].parentNode.append(marken[i]);
+  };
+  const pruefen = () => {
+    const x = streifen.scrollLeft + 28;
+    let i = 0;
+    gruppen.forEach((g, k) => { if (g.offsetLeft - streifen.offsetLeft <= x) i = k; });
+    // ganz am Ende: letzter Stopp
+    if (streifen.scrollLeft + streifen.clientWidth >= streifen.scrollWidth - 4) i = gruppen.length - 1;
+    setzen(i);
+  };
+  let geplantesBild = 0;
+  streifen.addEventListener('scroll', () => { if (!geplantesBild) geplantesBild = requestAnimationFrame(() => { geplantesBild = 0; pruefen(); }); }, { passive: true });
+  const hin = i => streifen.scrollTo({ left: gruppen[i].offsetLeft - streifen.offsetLeft - 20, behavior: ruhig() ? 'auto' : 'smooth' });
+  requestAnimationFrame(() => {
+    if (app.reise !== el) return;
+    marken = reiseKarte(r, karte, hin);
+    aktiv = -1;
+    setzen(0);
+  });
+}
+
+function reiseSchliessen(sofort = false) {
+  if (!app.reise) return;
+  const alt = app.reise;
+  app.reise = null;
+  document.documentElement.classList.remove('reise-offen');
+  if (sofort || ruhig()) { alt.remove(); return; }
+  alt.classList.add('raus');
+  setTimeout(() => alt.remove(), 260);
 }
 
 /* ================================================================== */
@@ -2020,6 +2412,7 @@ function textseiteSchliessen() {
 async function route() {
   const teile = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [a, b, c] = teile;
+  aktionSchliessen();
 
   if (a === 'vorschau' && b) {
     textseiteSchliessen();
@@ -2036,8 +2429,18 @@ async function route() {
   if (TEXTSEITEN[a]) { textseiteZeigen(a); return; }
   textseiteSchliessen();
 
-  if (!ALBEN.length) return;
+  if (a === 'reise' && b) {
+    // zurück führt dorthin, woher die Reise geöffnet wurde
+    if (!app.letzteUebersicht.startsWith('#/reise')) app.reiseZurueck = app.letzteUebersicht;
+    app.letzteUebersicht = location.hash;
+    reiseZeigen(Number(b));
+    return;
+  }
+  reiseSchliessen();
+
+  if (!app.ansichten) return;
   app.letzteUebersicht = location.hash || '#/';
+  if (a === 'einstellungen') { ansichtSetzen('einst'); return; }
   if (a === 'globus') {
     ansichtSetzen('globus');
     if (b) {
@@ -2084,34 +2487,39 @@ async function start() {
   gestenSperren();
   // Beim Laden immer mit dem Globus beginnen (Direktlinks auf Alben und Textseiten bleiben erhalten)
   const ziel = location.hash.replace(/^#\/?/, '').split('/')[0];
-  if (!['album', 'vorschau', 'ueber', 'impressum', 'datenschutz'].includes(ziel) && location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');
+  if (!['album', 'vorschau', 'reise', 'einstellungen', 'ueber', 'impressum', 'datenschutz'].includes(ziel) && location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');
   DATEN = (await datenLaden()) || DATEN;
   ALBEN = datenVorbereiten(DATEN);
   app.punkte = punkteBilden(ALBEN);
+  app.reisen = reisenVorbereiten(DATEN, ALBEN);
+  app.reisenNachNr = new Map(app.reisen.map(r => [r.nr, r]));
+  app.reisePunkte = reisePunkteBilden(app.reisen);
+  app.modus = 'alben';
   document.body.dataset.titel = document.title;
 
   const kopf = document.querySelector('.kopf');
   const haupt = document.querySelector('#haupt');
+  document.querySelector('.leiste .plus').addEventListener('click', plusTippen);
+  document.documentElement.classList.toggle('angemeldet', !!app.besitzer);
 
-  if (!ALBEN.length) {
-    haupt.append(h('p', { class: 'leer', text: 'Noch keine Alben veröffentlicht.' }));
-  } else {
-    app.umschalter = umschalterBauen();
-    kopf.querySelector('.marke').after(app.umschalter);
-    app.zeitstrahl = zeitstrahlBauen(ALBEN);
-    app.globusAnsicht = globusAnsichtBauen(ALBEN, app.punkte);
-    app.ansichten = h('div', { class: 'ansichten' },
-      h('div', { class: 'ansicht', 'data-ansicht': 'zeit' }, app.zeitstrahl),
-      h('div', { class: 'ansicht', 'data-ansicht': 'globus' }, app.globusAnsicht),
-      h('div', { class: 'ansicht', 'data-ansicht': 'bogen' }));
-    haupt.append(app.ansichten);
-    DESKTOP.addEventListener('change', () => {
-      const neu = umschalterBauen();
-      app.umschalter.replaceWith(neu);
-      app.umschalter = neu;
-      ansichtSetzen(app.ansicht === 'zeit' && DESKTOP.matches ? 'globus' : (app.ansicht || 'globus'));
-    });
+  // Schalter Alben/Routen nur, wenn es Reisen gibt
+  if (app.reisen.length) {
+    app.modusKnopf = modusKnopfBauen();
+    app.modusKnopf.setzen('alben');
+    kopf.append(app.modusKnopf);
   }
+  app.zeitAlben = zeitstrahlBauen(ALBEN);
+  app.zeitRouten = zeitstrahlBauen(app.reisen);
+  app.zeitstrahl = app.zeitAlben;
+  app.globusAnsicht = globusAnsichtBauen(ALBEN, app.punkte);
+  app.ansichten = h('div', { class: 'ansichten' },
+    h('div', { class: 'ansicht', 'data-ansicht': 'zeit' }, app.zeitstrahl),
+    h('div', { class: 'ansicht', 'data-ansicht': 'globus' }, app.globusAnsicht),
+    h('div', { class: 'ansicht', 'data-ansicht': 'bogen' }),
+    h('div', { class: 'ansicht', 'data-ansicht': 'einst' }));
+  haupt.append(app.ansichten);
+  if (speicher.lies('modus') === 'routen') modusSetzen('routen');
+  DESKTOP.addEventListener('change', () => ansichtSetzen(app.ansicht === 'zeit' && DESKTOP.matches ? 'globus' : (app.ansicht || 'globus')));
   addEventListener('hashchange', route);
   await route();
 }

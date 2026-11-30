@@ -109,6 +109,9 @@ function db_leer(): array
         'naechstesAlbum' => 1,
         'alben'          => [],
         'freigaben'      => [],
+        'reisen'         => [],
+        'naechsteReise'  => 1,
+        'email'          => null,
         'einstellungen'  => [
             'ueber'       => '',
             'kontakt'     => '',
@@ -318,6 +321,72 @@ function album_sichtbar(array $a, ?array $freigabe = null): bool
     return $freigabe !== null && $status === 'link' && in_array((int) $a['nr'], array_map('intval', $freigabe['alben'] ?? []), true);
 }
 
+/* ------------------------------------------------------------------ */
+/* Reisen                                                              */
+/* ------------------------------------------------------------------ */
+
+const VERKEHR = ['', 'flug', 'zug', 'auto', 'faehre', 'bus', 'rad', 'fuss'];
+
+/** Reise öffentlich (Online) oder in der Besitzeransicht; Entwürfe sonst nicht */
+function reise_sichtbar(array $r, ?array $freigabe = null): bool
+{
+    if (empty($r['stopps'])) {
+        return false;
+    }
+    return ($r['status'] ?? '') === 'online' || !empty($freigabe['alle']);
+}
+
+/** Reise für die Website; verknüpfte Alben nur, wenn sie in diesem Export sichtbar sind */
+function reise_oeffentlich(array $r, array $sichtbareAlben): array
+{
+    return [
+        'nr'     => (int) $r['nr'],
+        'titel'  => (string) $r['titel'],
+        'text'   => (string) ($r['text'] ?? ''),
+        'stopps' => array_map(fn($s) => [
+            'ort'     => isset($s['ort']) ? [
+                'name'     => (string) ($s['ort']['name'] ?? ''),
+                'land'     => (string) ($s['ort']['land'] ?? ''),
+                'landName' => (string) ($s['ort']['landName'] ?? ''),
+                'lat'      => (float) $s['ort']['lat'],
+                'lon'      => (float) $s['ort']['lon'],
+            ] : null,
+            'datum'   => (string) ($s['datum'] ?? ''),
+            'verkehr' => (string) ($s['verkehr'] ?? ''),
+            'notiz'   => (string) ($s['notiz'] ?? ''),
+            'album'   => isset($s['album']) && in_array((int) $s['album'], $sichtbareAlben, true) ? (int) $s['album'] : null,
+        ], array_values(array_filter($r['stopps'], fn($s) => isset($s['ort'])))),
+    ];
+}
+
+/** Stopps aus der Eingabe prüfen: Ort ist Pflicht, Datum im Format JJJJ-MM-TT (optional) */
+function stopps_bereinigen(mixed $liste, array $albumNummern): array
+{
+    $stopps = [];
+    foreach (is_array($liste) ? array_slice($liste, 0, 200) : [] as $s) {
+        if (!is_array($s)) {
+            continue;
+        }
+        $ort = ort_bereinigen($s['ort'] ?? null);
+        if ($ort === null) {
+            continue;
+        }
+        $datum = (string) ($s['datum'] ?? '');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datum) || !checkdate((int) substr($datum, 5, 2), (int) substr($datum, 8, 2), (int) substr($datum, 0, 4))) {
+            $datum = '';
+        }
+        $album = isset($s['album']) && in_array((int) $s['album'], $albumNummern, true) ? (int) $s['album'] : null;
+        $stopps[] = [
+            'ort'     => $ort,
+            'datum'   => $datum,
+            'verkehr' => in_array($s['verkehr'] ?? '', VERKEHR, true) ? $s['verkehr'] : '',
+            'notiz'   => text($s['notiz'] ?? '', 600),
+            'album'   => $album,
+        ];
+    }
+    return $stopps;
+}
+
 /** Schlüssel der Besitzeransicht; wird beim ersten Bedarf angelegt (und beim Passwortwechsel erneuert) */
 function besitzer_token(bool $neu = false): string
 {
@@ -375,6 +444,13 @@ function exportieren_fuer(array $db, ?array $freigabe, string $ziel): void
         $alben[] = album_oeffentlich($a) + ['nummer' => $nummern[(int) $a['nr']] ?? null];
     }
     $e = $db['einstellungen'];
+    $sichtbareAlben = array_map(fn($a) => (int) $a['nr'], $alben);
+    $reisen = [];
+    foreach ($db['reisen'] ?? [] as $r) {
+        if (reise_sichtbar($r, $freigabe)) {
+            $reisen[] = reise_oeffentlich($r, $sichtbareAlben);
+        }
+    }
     $export = [
         'erzeugt' => date('c'),
         'seiten'  => [
@@ -384,6 +460,7 @@ function exportieren_fuer(array $db, ?array $freigabe, string $ziel): void
             'datenschutz' => (string) ($e['datenschutz'] ?? ''),
         ],
         'alben'   => $alben,
+        'reisen'  => $reisen,
     ];
     if (!is_dir(dirname($ziel))) {
         @mkdir(dirname($ziel), 0755, true);

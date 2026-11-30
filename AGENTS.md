@@ -45,6 +45,20 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
    `farben_nachtragen`) wird weiter berechnet und steht für spätere Ideen bereit.
 8. **Zeitliche Ordnung** im selben Monat: kürzeste Reiseroute (`beste_folge` in PHP und `besteFolge` in JS –
    beide gleich halten).
+9. **Reisen** (`db.reisen[]`: `nr`, `titel`, `text`, `status` entwurf|online, `stopps[]` mit `ort`, `datum`
+   JJJJ-MM-TT, `verkehr`, `notiz`, `album` nr|null). Export nur Online-Reisen (Besitzeransicht: alle); ein
+   verknüpftes Album erscheint nur, wenn es im selben Export sichtbar ist (`reise_oeffentlich`). Geplant = erstes
+   Datum in der Zukunft (wird im Browser berechnet). Album löschen löst Verknüpfungen, Stopps bleiben.
+10. **Oberfläche der Website:** Leiste unten (`.leiste` in `index.html`: Zeitstrahl, Globus, Kacheln, Plus,
+   Einstellungen), Schalter „Alben/Routen“ oben rechts (`modusSetzen`, gemerkt in `localStorage.modus`, nur wenn
+   Reisen existieren). Im Routen-Modus: Globus zeigt Stopps (`reisePunkteBilden`) und Großkreis-Routen
+   (`routenSetzen`), Zeitstrahl und Kacheln zeigen Reisen. `#/reise/<nr>` = Karte + Bilderstreifen (`reiseZeigen`).
+   `#/einstellungen` = Anmeldung (E-Mail + Passwort über `admin/api.php`) bzw. Verwaltungslinks. Plus: abgemeldet →
+   Einstellungen, angemeldet → „Neues Album“/„Neue Reise“ (Verwaltung). Kein Fuß mehr; Über mich, Impressum,
+   Datenschutz stehen in den Einstellungen. „Dunkles Design“ ist ein Platzhalter ohne Funktion.
+11. **Anmeldung:** Passwort plus optionale Anmelde-E-Mail (`db.email`). Ist eine hinterlegt, muss sie passen; die
+   erste Anmeldung mit E-Mail übernimmt sie. Ändern in der Verwaltung (Einstellungen, mit Passwort). „Passwort
+   vergessen“ per Mail gibt es noch nicht (siehe `docs/IDEEN.md`).
 
 ## Sicherheit (Stand und offene Punkte)
 
