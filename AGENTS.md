@@ -3,6 +3,8 @@
 Stand: November 2026. Lies diese Datei zuerst, bevor du etwas änderst. Sie beschreibt die Ecksteine, die Grenzen und
 die Wartung. Details zur Bedienung stehen in `ANLEITUNG.md`, zum Hochladen in `README.md`.
 
+- Ideen für später (mehrere Nutzer, Datenschutz-Einstellungen, Logo-Idee): `docs/IDEEN.md`.
+
 ## Was das Projekt ist
 
 Ein privates Foto-Portfolio („Pictures“) einer einzelnen Person. Deutsch, mobile first, schwarz auf viel Weiß,
