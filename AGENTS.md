@@ -84,7 +84,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 - Album öffnet sich von unten (Transform-Übergang, `.album` mit `will-change: transform`), schließt nach unten; dunkler Seitenhintergrund erst nach dem Hereinschieben.
 - Album: Ziehen nach unten (auf der Bühne) schließt das Album und führt zu `app.letzteUebersicht` zurück
   (Karte, Zeitstrahl oder Kontaktbogen). Dabei ohne View-Transition des Titels (`weggewischt`).
-- Logo „Orbit“ (offener Ring mit orangem Punkt): im Kopf als Inline-SVG plus Wortmarke „pictures“; App-Icons
+- Logo „Orbit“ (offener Ring mit orangem Punkt): im Kopf als Inline-SVG plus Wortmarke „Franzi & Mauritz“ (Handy zweizeilig, Desktop einzeilig); App-Icons
   (`apple-touch-icon.png`, `icon-192/512.png`, `icon-maskable-512.png`, Favicon) sind daraus gerendert, schwarzer Ring auf Weiß, Quelle `assets/icon.svg`.
 - iOS als App vom Home-Bildschirm: kein `apple-mobile-web-app-status-bar-style` setzen (sonst bleibt die
   Statusleiste im Dunkelmodus weiß). Dadurch zählt iOS die Statusleiste in `100vh`/`100svh` mit → feste Seiten mit

@@ -63,7 +63,7 @@ img { display: block; }
 .marke-zeichen { flex: none; width: 30px; height: 30px; overflow: visible; }
 .marke-zeichen path { fill: none; stroke: currentColor; stroke-width: 11; stroke-linecap: round; }
 .marke-zeichen circle { fill: var(--orange); }
-.wortmarke { font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: .02em; white-space: nowrap; margin-top: -3px; }
+.wortmarke { display: flex; flex-direction: column; font-size: 18px; font-weight: 400; line-height: 1.1; letter-spacing: .01em; white-space: nowrap; }
 
 /* ---------- Umschalter ---------- */
 .umschalter {
@@ -346,7 +346,7 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
   .kopf { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding: 26px var(--rand) 18px; }
   .marke { gap: 12px; }
   .marke-zeichen { width: 36px; height: 36px; }
-  .wortmarke { font-size: 26px; }
+  .wortmarke { flex-direction: row; gap: .28em; font-size: 26px; line-height: 1; margin-top: -3px; }
 
   .ansichten.kombi { display: flex; align-items: stretch; gap: 24px 64px; padding: 4px 0 0 var(--rand); }
   .ansichten.kombi .ansicht[data-ansicht="zeit"], .ansichten.kombi .ansicht[data-ansicht="globus"] { display: block; animation: none; }
