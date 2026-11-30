@@ -414,7 +414,9 @@ class Globus {
     this.grenzenG = svgEl('g', { class: 'grenzen' });
     this.svg.append(defs, this.laenderG, this.kugel, this.grenzenG, this.land, this.horizont);
     this.punkteEl = h('div', { class: 'punkte' });
-    this.el.append(this.svg, this.punkteEl);
+    // Namensschilder in eigener Ebene über allen Punkten (jeder Punkt ist durch transform eine eigene Stapelebene)
+    this.namenEl = h('div', { class: 'namen' });
+    this.el.append(this.svg, this.punkteEl, this.namenEl);
     this.knoepfe = new Map();
 
     new ResizeObserver(() => this.planen()).observe(this.el);
@@ -697,7 +699,7 @@ class Globus {
       const xy = this.proj([p.lon, p.lat]);
       const hinten = geoDistance([p.lon, p.lat], mitte) > Math.PI / 2 - 0.03;
       knopf.classList.toggle('hinten', hinten || !xy);
-      if (xy) knopf.style.transform = `translate(${xy[0].toFixed(1)}px, ${xy[1].toFixed(1)}px)`;
+      if (xy) knopf.style.transform = knopf.label.style.transform = `translate(${xy[0].toFixed(1)}px, ${xy[1].toFixed(1)}px)`;
       if (nah && xy && !hinten && xy[0] > 0 && xy[0] < w && xy[1] > 0 && xy[1] < hh) imBild.push(p);
     }
     if (this.ruhe !== false) this.sichtMelden(nah ? imBild : null);
@@ -734,8 +736,15 @@ class Globus {
 
   knopfBauen(p) {
     const knopf = h('button', { class: 'gpunkt', type: 'button', 'aria-label': `${p.name}, ${anzahl(p.alben.length, 'Album', 'Alben')}`, 'data-key': p.key },
-      h('span', { class: 'kern' }),
-      h('span', { class: 'glabel', text: p.name, 'aria-hidden': 'true' }));
+      h('span', { class: 'kern' }));
+    const label = h('span', { class: 'glabel', text: p.name, 'aria-hidden': 'true' });
+    label.addEventListener('click', e => { e.stopPropagation(); knopf.click(); });
+    // Zustände des Punkts (zeigt, hervor, hinten, neu) auf das Schild spiegeln
+    new MutationObserver(() => {
+      label.className = 'glabel ' + [...knopf.classList].filter(c => c !== 'gpunkt').join(' ');
+    }).observe(knopf, { attributes: true, attributeFilter: ['class'] });
+    knopf.label = label;
+    this.namenEl.append(label);
     knopf.addEventListener('click', e => {
       e.stopPropagation();
       if (this.gezogen || this.anim) { e.preventDefault(); return; }
@@ -761,7 +770,7 @@ class Globus {
       }
       neu.set(p, k);
     }
-    for (const [p, k] of this.knoepfe) if (!neu.has(p)) k.remove();
+    for (const [p, k] of this.knoepfe) if (!neu.has(p)) { k.remove(); k.label.remove(); }
     this.knoepfe = neu;
     this.hervorheben(this.hervorAlben);
   }
@@ -769,6 +778,7 @@ class Globus {
   namenSetzen() {
     const alle = this.manuell || this.skala > 1.05;
     this.punkteEl.classList.toggle('alle-namen', alle);
+    this.namenEl.classList.toggle('alle-namen', alle);
     if (alle) for (const k of this.knoepfe.values()) k.classList.remove('zeigt');
   }
 
