@@ -106,6 +106,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 - Album öffnet sich von unten (Transform-Übergang, `.album` mit `will-change: transform`), schließt nach unten; dunkler Seitenhintergrund erst nach dem Hereinschieben.
 - Album: Ziehen nach unten (auf der Bühne) schließt das Album und führt zu `app.letzteUebersicht` zurück
   (Karte, Zeitstrahl oder Kontaktbogen). Dabei ohne View-Transition des Titels (`weggewischt`).
+- Globus-Liste (`.blatt`): sitzt über der Leiste, Höhe = Einträge (höchstens die ersten fünf, gemessen), per Touch nach unten wegziehbar (`blattWischen`). Umschalten Alben/Routen schließt sie und holt die Erde in die Mitte zurück. Tipps auf `.glabel` gelten nicht als Tipp ins Leere.
 - Globus: Namensschilder liegen in eigener Ebene `.namen` über allen Punkten; Zustandsklassen werden per MutationObserver vom Punkt gespiegelt, `transform` wird gemeinsam gesetzt.
 - Logo „Orbit“ (offener Ring mit orangem Punkt): im Kopf als Inline-SVG plus Wortmarke „Franzi & Mauritz“ (Handy zweizeilig, Desktop einzeilig); App-Icons
   (`apple-touch-icon.png`, `icon-192/512.png`, `icon-maskable-512.png`, Favicon) sind daraus gerendert, schwarzer Ring auf Weiß, Quelle `assets/icon.svg`.

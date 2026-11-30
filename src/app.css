@@ -237,9 +237,9 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 .globus-zurueck { position: absolute; z-index: 4; left: 10px; bottom: calc(24px + env(safe-area-inset-bottom)); animation: blende .3s ease both; }
 
 .blatt {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  position: fixed; left: 0; right: 0; bottom: calc(var(--leiste) - 8px); z-index: 25;
   background: var(--weiss); border-top: 1px solid var(--schwarz);
-  padding: 18px var(--rand) calc(var(--leiste) - 6px);
+  padding: 18px var(--rand) 12px;
   animation: blatt .45s var(--aus) both;
 }
 .blatt.raus { animation: blatt-raus .32s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; }

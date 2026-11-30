@@ -1066,7 +1066,7 @@ class Globus {
       this.pauseBis = performance.now() + 3000;
       setTimeout(() => { this.gezogen = false; }, 0);
       // Tipp ins Leere: Liste schließen bzw. etwas herauszoomen
-      if (e.type === 'pointerup' && !gezogen && !warPinch && war && !(war.ziel instanceof Element && war.ziel.closest('.gpunkt'))) this.aktionen.leer();
+      if (e.type === 'pointerup' && !gezogen && !warPinch && war && !(war.ziel instanceof Element && war.ziel.closest('.gpunkt, .glabel'))) this.aktionen.leer();
     };
     this.el.addEventListener('pointerup', ende);
     this.el.addEventListener('pointercancel', ende);
@@ -1414,8 +1414,14 @@ function blattZeigen(p) {
   app.globus.hervorheben(p.alben);
   // den gewählten Punkt mittig in den freien Kartenbereich über der Liste rücken
   const blatt = app.blatt;
+  blattWischen(blatt);
   requestAnimationFrame(() => {
     if (app.blatt !== blatt) return;
+    // sichtbare Höhe = die ersten fünf Einträge, auch wenn Titel zweizeilig sind
+    const zeilen = liste.children;
+    const sc = blatt.querySelector('.blatt-scroll');
+    if (zeilen.length > 5) sc.style.maxHeight = `${Math.round(zeilen[5].getBoundingClientRect().top - zeilen[0].getBoundingClientRect().top)}px`;
+    else sc.style.maxHeight = 'none';
     verlaufPruefen();
     const g = app.globus.el.getBoundingClientRect();
     const info = app.globusInfo.getBoundingClientRect();
@@ -1423,16 +1429,58 @@ function blattZeigen(p) {
     const oben = Math.max(0, info.bottom - 34 - g.top);
     // Liste unten über die ganze Breite (Handy): Bereich bis zur Oberkante der Liste; sonst bis zum unteren Rand
     const ganzeBreite = b.width > g.width * 0.8;
-    const unten = ganzeBreite ? (innerHeight - blatt.offsetHeight) - g.top : g.height;
+    const unten = ganzeBreite ? b.top - g.top : g.height;
     app.globus.zeigen(p, oben, unten);
   });
 }
+/* Liste nach unten wegziehen (Touch): folgt dem Finger, ab einer kurzen Strecke schließt sie */
+function blattWischen(blatt) {
+  let start = null, dy = 0;
+  blatt.addEventListener('animationend', () => { if (!blatt.classList.contains('raus')) blatt.style.animation = 'none'; }, { once: true });
+  blatt.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { start = null; return; }
+    const sc = blatt.querySelector('.blatt-scroll');
+    // in der Liste nur, wenn sie ganz oben steht (sonst scrollt sie)
+    if (sc.contains(e.target) && sc.scrollTop > 0) { start = null; return; }
+    start = e.touches[0].clientY;
+    dy = 0;
+  }, { passive: true });
+  blatt.addEventListener('touchmove', e => {
+    if (start === null) return;
+    dy = e.touches[0].clientY - start;
+    if (dy <= 0) { blatt.style.transform = ''; return; }
+    e.preventDefault();
+    blatt.style.transition = 'none';
+    blatt.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const ende = () => {
+    if (start === null) return;
+    start = null;
+    if (dy > 70) {
+      blatt.style.transition = 'transform .24s cubic-bezier(.4, 0, 1, 1)';
+      blatt.style.transform = 'translateY(110%)';
+      blatt.gewischt = true;
+      setTimeout(() => { if (app.blatt === blatt) blattSchliessen(); }, ruhig() ? 0 : 200);
+    } else if (dy > 0) {
+      blatt.style.transition = 'transform .35s cubic-bezier(.3, 1.4, .5, 1)';
+      blatt.style.transform = '';
+    }
+  };
+  blatt.addEventListener('touchend', ende);
+  blatt.addEventListener('touchcancel', ende);
+}
+
 function blattSchliessen(gleichNeu = false) {
   if (app.blatt) {
     const alt = app.blatt;
     app.blatt = null;
-    alt.classList.add('raus');
-    setTimeout(() => alt.remove(), ruhig() ? 0 : 340);
+    if (alt.gewischt) alt.remove();
+    else {
+      alt.style.animation = '';
+      alt.style.transform = '';
+      alt.classList.add('raus');
+      setTimeout(() => alt.remove(), ruhig() ? 0 : 340);
+    }
     // Karte wieder in ihre normale Lage
     if (!gleichNeu && app.globus) app.globus.mitteZurueck();
   }
@@ -1570,7 +1618,8 @@ function modusSetzen(m) {
   speicher.schreib('modus', m);
   if (app.modusKnopf) app.modusKnopf.setzen(m);
   if (!neu || !app.globus) return;
-  blattSchliessen(true);
+  blattSchliessen();
+  app.globus.mitteZurueck();
   app.auswahl = null;
   const z = m === 'routen' ? app.zeitRouten : app.zeitAlben;
   if (z !== app.zeitstrahl) {

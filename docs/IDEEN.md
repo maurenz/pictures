@@ -2,18 +2,6 @@
 
 Gesammelte, noch nicht umgesetzte Ideen. Stand: 30.11.2026. Vor der Umsetzung mit den Besitzern abstimmen.
 
-## Offene Fehler (gemeldet 30.11.2026, noch nicht behoben)
-
-1. **Globus bleibt nach oben verschoben:** Punkt mit mehreren Alben antippen (Liste unten offen), dann Alben/Routen
-   umschalten. Die Liste verschwindet, die Erde bleibt oben. Soll: Erde wieder nach unten, sobald die Liste weg ist.
-   Vermutete Ursache: `modusSetzen()` ruft `blattSchliessen(true)` – mit `gleichNeu = true` entfällt
-   `app.globus.mitteZurueck()`. Prüfen, ob `blattSchliessen()` ohne Argument reicht.
-2. **Liste der Orte zu hoch und wächst:** Höhe auf höchstens 5 Einträge begrenzen; bei 2 Einträgen nur so hoch wie
-   diese 2. Bei wiederholtem Öffnen und Umschalten Alben/Routen wird sie jedes Mal höher. Vermutete Ursachen: unten
-   `padding-bottom: calc(var(--leiste) - 6px)` (Platz für die Leiste) macht kurze Listen sehr hoch; die Verschiebung
-   der Erde (`zeigen(p, oben, unten)` misst die Listenhöhe) summiert sich, wenn `mitteZurueck()` ausbleibt.
-   Beim Beheben alle Fehler rund um „Liste offen + Umschalten Alben/Routen“ mitprüfen.
-
 ## Mehrere Nutzer und „Meine Inhalte“
 
 - Jedes Album und jede Reise gehört genau einer Person; andere werden eingeladen.
