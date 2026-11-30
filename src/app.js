@@ -1521,7 +1521,6 @@ class AlbumAnsicht {
     this.wischenEinrichten();
   }
 
-  titelFuerUebergang() { return DESKTOP.matches ? this.titelDesk : this.titelMobil; }
 
   kontrastUm() {
     this.dunkel = !this.dunkel;
@@ -1883,21 +1882,22 @@ function albumOeffnen(nr, fotoNr) {
   vorschauVerbergen();
   // die Liste des Orts bleibt offen: nach dem Album geht es dort weiter
   const index = fotoNr ? fotoNr - 1 : 0;
-  const quelle = document.querySelector(`.eintrag[data-nr="${nr}"] .titel`);
-  const oeffnen = () => {
-    if (app.album) app.album.entfernen();
-    app.album = new AlbumAnsicht(a, index);
-    statusFarbe(app.album.dunkel);
-    document.body.append(app.album.el);
-    document.documentElement.style.overflow = 'hidden';
-    app.album.layout();
-    if (quelle) { quelle.style.viewTransitionName = ''; app.album.titelFuerUebergang().style.viewTransitionName = 'albumtitel'; }
-    document.title = `${a.titel} · ${document.body.dataset.titel}`;
-  };
-  if (quelle && quelle.offsetParent && document.startViewTransition && !ruhig()) {
-    quelle.style.viewTransitionName = 'albumtitel';
-    document.startViewTransition(oeffnen);
-  } else oeffnen();
+  // Album schiebt sich von unten herein – das Gegenstück zum Herunterziehen
+  const wechsel = !!app.album;
+  if (app.album) app.album.entfernen();
+  app.album = new AlbumAnsicht(a, index);
+  const album = app.album;
+  document.body.append(album.el);
+  document.documentElement.style.overflow = 'hidden';
+  album.layout();
+  document.title = `${a.titel} · ${document.body.dataset.titel}`;
+  if (wechsel || ruhig()) { statusFarbe(album.dunkel); return; }
+  // dunkler Seitenhintergrund erst, wenn das Album ganz oben ist (sonst wird die Übersicht dahinter schwarz)
+  album.el.classList.add('rein');
+  album.el.addEventListener('animationend', () => {
+    album.el.classList.remove('rein');
+    if (app.album === album) statusFarbe(album.dunkel);
+  }, { once: true });
 }
 
 async function vorschauOeffnen(nr) {
@@ -1942,18 +1942,16 @@ function albumEntfernen() {
   statusFarbe(false);
   const alt = app.album;
   app.album = null;
-  const ziel = document.querySelector(`.eintrag[data-nr="${alt.a.nr}"] .titel`);
   const weg = () => {
     alt.entfernen();
-    document.documentElement.style.overflow = '';
-    if (ziel) ziel.style.viewTransitionName = 'albumtitel';
+    if (!app.album) document.documentElement.style.overflow = '';
     document.title = document.body.dataset.titel;
   };
-  if (ziel && !alt.weggewischt && document.startViewTransition && !ruhig()) {
-    alt.titelFuerUebergang().style.viewTransitionName = 'albumtitel';
-    const t = document.startViewTransition(weg);
-    t.finished.finally(() => { ziel.style.viewTransitionName = ''; });
-  } else weg();
+  if (alt.weggewischt || ruhig()) { weg(); return; }
+  // nach unten hinausschieben, wie beim Herunterziehen
+  alt.el.style.transition = 'transform 300ms cubic-bezier(.4,0,1,1)';
+  alt.el.style.transform = `translateY(${innerHeight}px)`;
+  setTimeout(weg, 290);
 }
 
 /* ================================================================== */

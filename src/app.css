@@ -338,7 +338,8 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 @keyframes rollen-auf { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rollen-ab { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
 
-::view-transition-old(albumtitel), ::view-transition-new(albumtitel) { animation-duration: .5s; animation-timing-function: var(--aus); }
+/* Album öffnen: von unten hereinschieben */
+.album.rein { animation: blatt .42s var(--aus) both; }
 
 /* ---------- Desktop ---------- */
 @media (min-width: 960px) {
