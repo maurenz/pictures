@@ -101,7 +101,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   bei den Punkten an.
 - Album-Zoom nur per Fingern (kein Desktop-Zoom), hält solange ein Finger liegt, springt beim Loslassen zurück.
   Keine `gesture*`-Handler im Album – sie stören das Halten auf iOS.
-- Verlauf unten (Zeitstrahl, Ortsliste) nur mit Klasse `mehr`, gesetzt von `verlaufPruefen()`, solange darunter noch etwas folgt.
+- Ein weißer Verlauf über der Leiste (`body::after`), in allen Ansichten gleich kurz. Eigene Verläufe mit Klasse `mehr` (`verlaufPruefen()`) nur noch für den Desktop-Zeitstrahl und die Ortsliste am Desktop.
 - Ladeplatzhalter jedes Fotos ist seine Hauptfarbe (`farbe`, `platzhalter()`), nicht Grau.
 - Album öffnet sich von unten (Transform-Übergang, `.album` mit `will-change: transform`), schließt nach unten; dunkler Seitenhintergrund erst nach dem Hereinschieben.
 - Album: Ziehen nach unten (auf der Bühne) schließt das Album und führt zu `app.letzteUebersicht` zurück

@@ -1206,12 +1206,6 @@ function verlaufPruefen() {
     const s = eigen ? z : document.scrollingElement;
     z.classList.toggle('mehr', s.scrollHeight - s.scrollTop - (eigen ? s.clientHeight : innerHeight) > 8);
   }
-  // ein Verlauf über der Leiste: lang, solange darunter noch Inhalt folgt
-  const sc = app.unterseite ? app.unterseite.querySelector('.unterseite-scroll') : document.scrollingElement;
-  if (sc) {
-    const rest = sc === document.scrollingElement ? sc.scrollHeight - sc.scrollTop - innerHeight : sc.scrollHeight - sc.scrollTop - sc.clientHeight;
-    document.documentElement.classList.toggle('mehr', rest > 8);
-  }
   const l = app.blatt && app.blatt.querySelector('.blatt-scroll');
   if (l) l.classList.toggle('mehr', l.scrollHeight - l.scrollTop - l.clientHeight > 8);
 }
