@@ -108,6 +108,8 @@ html.in-einst .modus { visibility: hidden; }
   transition: transform .2s ease;
 }
 .leiste .plus:active { transform: scale(.94); }
+/* weißer Hof um den Plus-Knopf, hinter der Leistenform: Karte und Inhalt laufen weich aus */
+.leiste::before { content: ''; position: absolute; z-index: -1; left: 184px; top: -25px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(closest-side, #fff 45%, rgba(255, 255, 255, .85) 62%, rgba(255, 255, 255, 0)); pointer-events: none; }
 .leiste .plus svg { width: 24px; height: 24px; stroke-width: 1.8; }
 @media (max-width: 370px) { .leiste { transform: scale(.9); transform-origin: 50% 100%; } }
 /* ein einziger weißer Verlauf hinter der Leiste: lang, solange darunter noch Inhalt folgt, sonst kurz */
@@ -235,6 +237,12 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 
 /* Zurück eine Zoomstufe: unten links wie in der Albumansicht */
 .globus-zurueck { position: absolute; z-index: 4; left: 10px; bottom: calc(24px + env(safe-area-inset-bottom)); animation: blende .3s ease both; }
+@media (max-width: 959px) {
+  /* knapp über der Leiste (deren Oberkante liegt rund 84px über dem unteren Rand) */
+  .globus-zurueck { bottom: calc(100px + env(safe-area-inset-bottom) - var(--leiste)); }
+  /* herangezoomt: Karte läuft unter Verlauf und Leiste weiter statt hart abzuschneiden */
+  .globus.nah svg { overflow: visible; clip-path: inset(0 0 calc(-1 * var(--leiste)) 0); }
+}
 
 .blatt {
   position: fixed; left: 0; right: 0; bottom: calc(var(--leiste) - 8px); z-index: 25;
