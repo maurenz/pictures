@@ -234,12 +234,12 @@ function bildUrl(album, foto, groesse) {
   const alle = foto.groessen && foto.groessen.length ? foto.groessen : [groesse];
   const verf = alle.filter(g => g <= ANZEIGE_MAX).length ? alle.filter(g => g <= ANZEIGE_MAX) : alle;
   const g = verf.find(x => x >= groesse) || verf[verf.length - 1];
-  return `media/${album.nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'}`;
+  return `media/${(foto.quelle || album).nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'}`;
 }
 const ANZEIGE_MAX = 2560; // größere Stufen gibt es nur für den Zoom
 function zoomUrl(album, foto) {
   const g = Math.max(...(foto.groessen || [0]));
-  return g > ANZEIGE_MAX ? `media/${album.nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'}` : null;
+  return g > ANZEIGE_MAX ? `media/${(foto.quelle || album).nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'}` : null;
 }
 /* Hauptfarbe des Fotos als Platzhalter, solange das Bild lädt (statt Grau) */
 function platzhalter(foto) {
@@ -249,7 +249,7 @@ function platzhalter(foto) {
 function srcset(album, foto) {
   return (foto.groessen || []).filter(g => g <= ANZEIGE_MAX).map(g => {
     const breite = foto.w >= foto.h ? g : Math.round(g * foto.w / foto.h);
-    return `media/${album.nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'} ${breite}w`;
+    return `media/${(foto.quelle || album).nr}/${pad(foto.nr, 3)}-${g}.${foto.ext || 'webp'} ${breite}w`;
   }).join(', ');
 }
 function exifDatum(s) {
@@ -1410,7 +1410,8 @@ function blattZeigen(p) {
     h('div', { class: 'blatt-kopf' }, h('h3', { text: p.name }), h('span', { class: 'zahl', text: p.alben[0] && p.alben[0].istReise ? anzahl(p.alben.length, 'Reise', 'Reisen') : anzahl(p.alben.length, 'Album', 'Alben') })),
     // höchstens fünf Alben sichtbar, der Rest per Scrollen
     h('div', { class: 'blatt-scroll' }, liste));
-  app.globusAnsicht.append(app.blatt);
+  // mobil am body: .ansicht ist transformiert, position: fixed bezöge sich sonst auf sie
+  (DESKTOP.matches ? app.globusAnsicht : document.body).append(app.blatt);
   app.globus.hervorheben(p.alben);
   // den gewählten Punkt mittig in den freien Kartenbereich über der Liste rücken
   const blatt = app.blatt;
@@ -1469,6 +1470,9 @@ function blattWischen(blatt) {
   blatt.addEventListener('touchend', ende);
   blatt.addEventListener('touchcancel', ende);
 }
+
+// Wechsel zwischen Handy- und Desktop-Darstellung: Liste hängt woanders, also schließen
+DESKTOP.addEventListener('change', () => { if (app.blatt) blattSchliessen(); });
 
 function blattSchliessen(gleichNeu = false) {
   if (app.blatt) {
@@ -1642,6 +1646,8 @@ function modusSetzen(m) {
 
 function ansichtSetzen(neu) {
   if (DESKTOP.matches && neu === 'zeit') neu = 'globus';
+  // die Ortsliste hängt mobil am body und gehört nur zur Weltkarte
+  if (neu !== 'globus' && app.blatt) blattSchliessen();
   const alt = app.ansicht;
   app.ansicht = neu;
   leisteSetzen(neu);
@@ -1834,6 +1840,7 @@ function reiseZeigen(nr) {
   if (!r) { location.replace('#/'); return; }
   if (app.reise && app.reise.nr === nr) return;
   reiseSchliessen(true);
+  const ra = reiseAlbum(r);
   const karte = h('div', { class: 'reise-karte' });
   const streifen = h('div', { class: 'reise-streifen' });
   const gruppen = r.stopps.map((st, i) => {
@@ -1843,10 +1850,11 @@ function reiseZeigen(nr) {
       st.datum ? h('span', { class: 'datum zahl', text: datumKurz(st.datum) }) : null);
     let inhalt;
     if (st.album) {
-      inhalt = h('div', { class: 'reise-bilder' }, ...st.album.fotos.map((f, k) => h('a', {
-        class: 'reise-foto', href: `#/album/${st.album.nr}/${k + 1}`, 'aria-label': `${st.album.titel}, Foto ${k + 1}`,
+      const f = st.album.fotos[0];
+      inhalt = h('a', {
+        class: 'reise-foto', href: `#/reise/${nr}/${ra.stoppStart[i] + 1}`, 'aria-label': `${st.ort.name}: ${anzahl(st.album.fotos.length, 'Foto', 'Fotos')} ansehen`,
         style: { width: `${Math.round(REISE_BILD * f.w / f.h)}px` },
-      }, h('img', { src: bildUrl(st.album, f, 800), alt: '', loading: i < 2 && k < 3 ? 'eager' : 'lazy', decoding: 'async', style: platzhalter(f) }))));
+      }, h('img', { src: bildUrl(st.album, f, 800), alt: '', loading: i < 4 ? 'eager' : 'lazy', decoding: 'async', style: platzhalter(f) }));
     } else {
       inhalt = h('div', { class: 'reise-text' },
         h('strong', { text: st.ort.name }),
@@ -1895,6 +1903,31 @@ function reiseZeigen(nr) {
     aktiv = -1;
     setzen(0);
   });
+}
+
+/* Alle Fotos einer Reise als ein Album: Stopps in Reihenfolge, jedes Foto kennt sein Quellalbum (Bildpfad).
+   Ein Album, das mehreren Stopps zugeordnet ist, erscheint nur einmal. */
+function reiseAlbum(r) {
+  if (r.album) return r.album;
+  const fotos = [], stoppStart = [], schon = new Map();
+  for (const st of r.stopps) {
+    if (!st.album) { stoppStart.push(-1); continue; }
+    if (!schon.has(st.album)) { schon.set(st.album, fotos.length); for (const f of st.album.fotos) fotos.push({ ...f, quelle: st.album }); }
+    stoppStart.push(schon.get(st.album));
+  }
+  r.album = {
+    nr: r.nr, pfad: `reise/${r.nr}`, istReise: true, titel: r.titel, text: r.text, ort: null,
+    mon: r.mon || '', monatLang: r.monatLang || '', jahr: r.jahr || '', nrText: pad(r.nr, 2), fotos, stoppStart,
+    meta: [r.zeitraum, anzahl(r.stopps.length, 'Stopp', 'Stopps'), anzahl(fotos.length, 'Foto', 'Fotos')].filter(Boolean).join(' · '),
+  };
+  return r.album;
+}
+
+function reiseAlbumOeffnen(nr, fotoNr) {
+  const r = app.reisenNachNr && app.reisenNachNr.get(nr);
+  const a = r && reiseAlbum(r);
+  if (!a || !a.fotos.length) { location.replace(`#/reise/${nr}`); return; }
+  albumOeffnen(a, fotoNr);
 }
 
 function reiseSchliessen(sofort = false) {
@@ -1956,7 +1989,7 @@ class AlbumAnsicht {
     this.infoEl = h('section', { class: 'info-blatt', hidden: true, 'aria-label': 'Albuminformationen' },
       h('button', { class: 'blatt-zu', 'aria-label': 'Schließen', icon: 'zu', onclick: () => this.infoUm(false) }),
       h('h2', { text: a.titel }),
-      h('p', { class: 'meta zahl', text: `${ortName ? `${ortName} · ` : ''}${a.monatLang} ${a.jahr} · Album ${a.nrText} · ${anzahl(a.fotos.length, 'Foto', 'Fotos')}` }),
+      h('p', { class: 'meta zahl', text: a.meta || `${ortName ? `${ortName} · ` : ''}${a.monatLang} ${a.jahr} · Album ${a.nrText} · ${anzahl(a.fotos.length, 'Foto', 'Fotos')}` }),
       a.text ? h('p', { class: 'kurztext', text: a.text }) : h('div', { style: { height: '14px' } }),
       this.exifMobil);
 
@@ -2044,7 +2077,7 @@ class AlbumAnsicht {
     }
     this.striche.querySelectorAll('.strich').forEach((b, k) => { b.classList.toggle('an', k === this.i); if (k === this.i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
     this.exifFuellen();
-    if (!this.vorschau) history.replaceState(null, '', `#/album/${this.a.nr}/${this.i + 1}`);
+    if (!this.vorschau) history.replaceState(null, '', `#/${this.a.pfad || `album/${this.a.nr}`}/${this.i + 1}`);
     for (const j of [this.i + 2, this.i - 2]) if (j >= 0 && j < n) { const im = new Image(); im.src = bildUrl(this.a, this.a.fotos[j], 1600); }
   }
 
@@ -2338,7 +2371,7 @@ class AlbumAnsicht {
 }
 
 function albumOeffnen(nr, fotoNr) {
-  const a = ALBEN.find(x => x.nr === nr);
+  const a = typeof nr === 'object' ? nr : ALBEN.find(x => x.nr === nr);
   if (!a) { location.replace('#/'); return; }
   if (app.album && app.album.a === a) { if (fotoNr) app.album.geheZuPosition(fotoNr); return; }
   vorschauVerbergen();
@@ -2552,6 +2585,15 @@ async function route() {
     albumOeffnen(Number(b), c ? Number(c) : null);
     return;
   }
+  // #/reise/<nr>/<k>: alle Fotos der Reise als ein Album, darunter bleibt die Reise offen
+  if (a === 'reise' && b && c) {
+    unterseiteSchliessen();
+    if (!app.letzteUebersicht.startsWith('#/reise')) app.reiseZurueck = app.letzteUebersicht;
+    app.letzteUebersicht = `#/reise/${b}`;
+    reiseZeigen(Number(b));
+    reiseAlbumOeffnen(Number(b), Number(c));
+    return;
+  }
   albumEntfernen();
 
   // alte Adressen der Infoseiten
@@ -2561,7 +2603,7 @@ async function route() {
     unterseiteSchliessen();
     // zurück führt dorthin, woher die Reise geöffnet wurde
     if (!app.letzteUebersicht.startsWith('#/reise')) app.reiseZurueck = app.letzteUebersicht;
-    app.letzteUebersicht = location.hash;
+    app.letzteUebersicht = `#/reise/${b}`;
     reiseZeigen(Number(b));
     return;
   }
