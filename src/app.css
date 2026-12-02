@@ -265,6 +265,12 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 .blatt-liste .eintrag .titel { font-size: 22px; }
 .blatt-liste .jahrzahl { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--grau); }
 .blatt-zu { position: absolute; right: 12px; top: 8px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+@media (max-width: 959px) {
+  /* Handy: Liste reicht bis zum unteren Rand und läuft unter dem einen Verlauf über der Leiste aus (keine Lücke, kein zweiter Verlauf) */
+  .blatt { bottom: 0; padding-bottom: 0; }
+  .blatt-scroll { padding-bottom: calc(var(--leiste) + 4px); }
+  .blatt-scroll::after { display: none; }
+}
 
 /* ---------- Kontaktbogen ---------- */
 .bogen { padding: 4px var(--rand) 24px; }

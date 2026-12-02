@@ -1421,7 +1421,8 @@ function blattZeigen(p) {
     // sichtbare Höhe = die ersten fünf Einträge, auch wenn Titel zweizeilig sind
     const zeilen = liste.children;
     const sc = blatt.querySelector('.blatt-scroll');
-    if (zeilen.length > 5) sc.style.maxHeight = `${Math.round(zeilen[5].getBoundingClientRect().top - zeilen[0].getBoundingClientRect().top)}px`;
+    // fünf Zeilen plus unterer Innenabstand (Handy: Bereich unter dem Verlauf)
+    if (zeilen.length > 5) sc.style.maxHeight = `${Math.round(zeilen[5].getBoundingClientRect().top - zeilen[0].getBoundingClientRect().top + parseFloat(getComputedStyle(sc).paddingBottom))}px`;
     else sc.style.maxHeight = 'none';
     verlaufPruefen();
     const g = app.globus.el.getBoundingClientRect();
