@@ -1425,7 +1425,8 @@ function blattZeigen(p) {
     const oben = Math.max(0, info.bottom - 34 - g.top);
     // Liste unten über die ganze Breite (Handy): Bereich bis zur Oberkante der Liste; sonst bis zum unteren Rand
     const ganzeBreite = b.width > g.width * 0.8;
-    const unten = ganzeBreite ? b.top - g.top : g.height;
+    // Oberkante ohne Einfahr-Animation messen (getBoundingClientRect enthielte die Verschiebung)
+    const unten = ganzeBreite ? innerHeight - blatt.offsetHeight - g.top : g.height;
     app.globus.zeigen(p, oben, unten);
   });
 }
@@ -1811,21 +1812,89 @@ function reiseKarte(r, box, waehlen) {
   const maxS = w * 14, minS = Math.min(w, hh) * 0.45;
   if (coords.length < 2 || proj.scale() > maxS) proj.scale(coords.length < 2 ? w * 6 : maxS).translate([w / 2, hh / 2]);
   if (proj.scale() < minS) proj.scale(minS).translate([w / 2, hh / 2]);
+  // Grundansicht = ganze Route; heranzoomen bis Faktor 12, nie weiter heraus als die Grundansicht
+  const s0 = proj.scale(), t0 = proj.translate();
+  let k = 1, dx = 0, dy = 0, geoLand = null;
   const pfad = geoPath(proj);
   const land = svgEl('path', { class: 'reise-land' });
   const kugel = svgEl('path', { class: 'reise-kugel', d: pfad({ type: 'Sphere' }) || '' });
   const route = svgEl('path', { class: `reise-route${r.geplant ? ' geplant' : ''}`, d: coords.length > 1 ? pfad({ type: 'LineString', coordinates: coords }) || '' : '' });
   svg.append(kugel, land, route);
+  let gezogen = false;
   const marken = r.stopps.map((st, i) => {
-    const xy = proj([st.ort.lon, st.ort.lat]);
-    const g = svgEl('g', { class: `reise-marke${st.album ? ' voll' : ''}`, transform: `translate(${xy[0].toFixed(1)} ${xy[1].toFixed(1)})` });
+    const g = svgEl('g', { class: `reise-marke${st.album ? ' voll' : ''}` });
     g.append(svgEl('circle', { class: 'treffer', r: '16' }), svgEl('circle', { class: 'kern', r: '5' }));
-    g.addEventListener('click', () => waehlen(i));
+    g.addEventListener('click', () => { if (!gezogen) waehlen(i); });
     svg.append(g);
     return g;
   });
+  function zeichnen() {
+    // Verschiebung begrenzen: der Ausschnitt bleibt innerhalb der vergrößerten Grundansicht
+    const mx = (k - 1) * w / 2, my = (k - 1) * hh / 2;
+    dx = Math.max(-mx, Math.min(mx, dx)); dy = Math.max(-my, Math.min(my, dy));
+    proj.scale(s0 * k).translate([w / 2 + (t0[0] - w / 2) * k + dx, hh / 2 + (t0[1] - hh / 2) * k + dy]);
+    kugel.setAttribute('d', pfad({ type: 'Sphere' }) || '');
+    route.setAttribute('d', coords.length > 1 ? pfad({ type: 'LineString', coordinates: coords }) || '' : '');
+    if (geoLand) land.setAttribute('d', pfad(geoLand) || '');
+    r.stopps.forEach((st, i) => {
+      const xy = proj([st.ort.lon, st.ort.lat]);
+      marken[i].setAttribute('transform', `translate(${xy[0].toFixed(1)} ${xy[1].toFixed(1)})`);
+    });
+  }
+  // Zoom um einen Bildschirmpunkt (px, py in viewBox-Koordinaten)
+  function zoomen(neu, px, py) {
+    neu = Math.max(1, Math.min(12, neu));
+    // der Punkt unter Finger/Zeiger bleibt stehen
+    const f = neu / k, [tx, ty] = proj.translate();
+    dx = px - (px - tx) * f - w / 2 - (t0[0] - w / 2) * neu;
+    dy = py - (py - ty) * f - hh / 2 - (t0[1] - hh / 2) * neu;
+    k = neu;
+    zeichnen();
+  }
+  zeichnen();
   box.replaceChildren(svg);
-  landGeo().then(geo => { if (geo) land.setAttribute('d', pfad(geo) || ''); });
+  landGeo().then(geo => { if (geo) { geoLand = geo; zeichnen(); } });
+
+  // Bedienung: Rad/Trackpad, Zwei-Finger-Zoom, Ziehen (nur herangezoomt), Doppeltipp
+  const punkt = e => { const b = svg.getBoundingClientRect(); return [(e.clientX - b.left) * w / b.width, (e.clientY - b.top) * hh / b.height]; };
+  svg.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = punkt(e); zoomen(k * Math.exp(-e.deltaY * 0.004), px, py); }, { passive: false });
+  const zeiger = new Map();
+  let start = null;
+  svg.addEventListener('pointerdown', e => {
+    zeiger.set(e.pointerId, punkt(e));
+    if (zeiger.size === 1) { gezogen = false; start = { p: punkt(e), dx, dy }; }
+    else if (zeiger.size === 2) {
+      const [a, b] = [...zeiger.values()];
+      start = { abst: Math.hypot(a[0] - b[0], a[1] - b[1]), k, mitte: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+      gezogen = true;
+    }
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!zeiger.has(e.pointerId) || !start) return;
+    zeiger.set(e.pointerId, punkt(e));
+    if (zeiger.size >= 2 && start.abst) {
+      const [a, b] = [...zeiger.values()];
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      zoomen(start.k * Math.hypot(a[0] - b[0], a[1] - b[1]) / start.abst, start.mitte[0], start.mitte[1]);
+      dx += m[0] - start.mitte[0]; dy += m[1] - start.mitte[1]; start.mitte = m;
+      zeichnen();
+    } else if (zeiger.size === 1 && start.p && k > 1) {
+      const p = punkt(e);
+      if (!gezogen && Math.hypot(p[0] - start.p[0], p[1] - start.p[1]) < 6) return;
+      gezogen = true;
+      if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId);
+      dx = start.dx + p[0] - start.p[0]; dy = start.dy + p[1] - start.p[1];
+      zeichnen();
+    }
+  });
+  const ende = e => {
+    zeiger.delete(e.pointerId);
+    if (zeiger.size === 1) { const p = [...zeiger.values()][0]; start = { p, dx, dy }; }
+    else if (!zeiger.size) start = null;
+  };
+  svg.addEventListener('pointerup', ende);
+  svg.addEventListener('pointercancel', ende);
+  svg.addEventListener('dblclick', e => { e.preventDefault(); const [px, py] = punkt(e); zoomen(k > 1.5 ? 1 : k * 2.5, px, py); });
   return marken;
 }
 

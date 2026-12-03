@@ -341,7 +341,8 @@ html.reise-offen { overflow: hidden; }
 .reise-titel p { margin: 6px 0 0; font-size: 13px; color: var(--grau); }
 .reise-intro { margin: 10px var(--rand) 0; font-size: 15px; font-weight: 300; line-height: 1.5; }
 .reise-karte { position: relative; flex: 1 1 auto; min-height: 150px; }
-.reise-karte svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.reise-karte svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.reise-karte svg:active { cursor: grabbing; }
 .reise-kugel { fill: none; stroke: #e2e2e2; stroke-width: 1; }
 .reise-land { fill: #f1f1f1; stroke: #cfcfcf; stroke-width: .7; stroke-linejoin: round; }
 .reise-route { fill: none; stroke: var(--schwarz); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }

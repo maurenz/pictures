@@ -58,7 +58,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 10. **Oberfläche der Website:** Leiste unten (`.leiste` in `index.html`: Zeitstrahl, Globus, Kacheln, Plus,
    Einstellungen), Schalter „Alben/Routen“ oben rechts (`modusSetzen`, gemerkt in `localStorage.modus`, nur wenn
    Reisen existieren). Im Routen-Modus: Globus zeigt Stopps (`reisePunkteBilden`) und Großkreis-Routen
-   (`routenSetzen`), Zeitstrahl und Kacheln zeigen Reisen. `#/reise/<nr>` = Karte + Streifen mit dem ersten Foto je Stopp (`reiseZeigen`). `#/reise/<nr>/<k>` = alle Fotos der Reise als ein Album (`reiseAlbum`: Fotos tragen `quelle` = Quellalbum, Bildpfade nutzen `foto.quelle || album`), die Reise bleibt darunter offen.
+   (`routenSetzen`), Zeitstrahl und Kacheln zeigen Reisen. `#/reise/<nr>` = Karte (zoombar: Rad, Zwei-Finger, Ziehen, Doppeltipp; Grundansicht = ganze Route ist zugleich kleinster Zoom) + Streifen mit dem ersten Foto je Stopp (`reiseZeigen`). `#/reise/<nr>/<k>` = alle Fotos der Reise als ein Album (`reiseAlbum`: Fotos tragen `quelle` = Quellalbum, Bildpfade nutzen `foto.quelle || album`), die Reise bleibt darunter offen.
    `#/einstellungen` = Anmeldung (E-Mail + Passwort über `admin/api.php`) bzw. Verwaltungslinks. Plus: abgemeldet →
    Einstellungen, angemeldet → „Neues Album“/„Neue Reise“ (Verwaltung). Kein Fuß mehr; Über mich, Impressum,
    Datenschutz stehen in den Einstellungen. „Dunkles Design“ ist ein Platzhalter ohne Funktion.
