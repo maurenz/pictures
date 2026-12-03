@@ -706,7 +706,9 @@ class Globus {
   render() {
     if (!this.el.clientWidth) return;
     const [w, hh] = this.projSetzen();
-    this.proj.clipExtent(this.skala > 1.05 ? [[-20, -20], [w + 20, hh + 20]] : null);
+    // Handy: unten bis unter die Leiste zeichnen, CSS schneidet erst an deren Oberkante ab (Verlauf übernimmt)
+    const unterLeiste = DESKTOP.matches ? 0 : Math.max(0, innerHeight - this.el.getBoundingClientRect().bottom);
+    this.proj.clipExtent(this.skala > 1.05 ? [[-20, -20], [w + 20, hh + unterLeiste + 20]] : null);
     const nah = this.skala > 1.05;
     if (nah !== this.istNah) { this.istNah = nah; this.el.classList.toggle('nah', nah); this.namenSetzen(); }
     // grauer Rand der Kugel, solange er irgendwo im Bild liegt

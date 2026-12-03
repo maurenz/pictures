@@ -239,8 +239,8 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 @media (max-width: 959px) {
   /* knapp über der Leiste (deren Oberkante liegt rund 84px über dem unteren Rand) */
   .globus-zurueck { bottom: calc(100px + env(safe-area-inset-bottom) - var(--leiste)); }
-  /* herangezoomt: Karte läuft unter Verlauf und Leiste weiter statt hart abzuschneiden */
-  .globus.nah svg { overflow: visible; clip-path: inset(0 0 calc(-1 * var(--leiste)) 0); }
+  /* Karte reicht bis zur Oberkante der Leiste; der Verlauf blendet sie davor aus */
+  .globus svg, .globus.nah svg { overflow: visible; clip-path: inset(0 0 calc(80px + env(safe-area-inset-bottom) - var(--leiste)) 0); }
 }
 
 .blatt {
