@@ -486,7 +486,8 @@ class Globus {
     this.el.append(this.svg, this.punkteEl, this.namenEl);
     this.knoepfe = new Map();
 
-    new ResizeObserver(() => this.planen()).observe(this.el);
+    // Abstand bis zum unteren Rand nur bei Größenänderung neu messen (nicht in jedem Bild Layout lesen)
+    new ResizeObserver(() => { this.unterLeiste = null; this.planen(); }).observe(this.el);
     this.ziehenEinrichten();
     this.geoLaden();
   }
@@ -707,7 +708,8 @@ class Globus {
     if (!this.el.clientWidth) return;
     const [w, hh] = this.projSetzen();
     // Handy: unten bis unter die Leiste zeichnen, CSS schneidet erst an deren Oberkante ab (Verlauf übernimmt)
-    const unterLeiste = DESKTOP.matches ? 0 : Math.max(0, innerHeight - this.el.getBoundingClientRect().bottom);
+    if (this.unterLeiste == null) this.unterLeiste = DESKTOP.matches ? 0 : Math.max(0, innerHeight - this.el.getBoundingClientRect().bottom);
+    const unterLeiste = this.unterLeiste;
     this.proj.clipExtent(this.skala > 1.05 ? [[-20, -20], [w + 20, hh + unterLeiste + 20]] : null);
     const nah = this.skala > 1.05;
     if (nah !== this.istNah) { this.istNah = nah; this.el.classList.toggle('nah', nah); this.namenSetzen(); }
@@ -1008,6 +1010,8 @@ class Globus {
     this.el.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
       this.aktiv = performance.now();
+      // erster Finger einer neuen Geste: Finger, deren Ende das System verschluckt hat, vergessen
+      if (e.isPrimary && zeiger.size) { zeiger.clear(); pinch = null; start = null; }
       zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
       // Zeiger erst festhalten, wenn wirklich gezogen oder gezoomt wird – sonst landet der Klick
       // mit der Maus nicht mehr auf dem Punkt, sondern auf der Kugel
@@ -1072,6 +1076,16 @@ class Globus {
     };
     this.el.addEventListener('pointerup', ende);
     this.el.addEventListener('pointercancel', ende);
+    // Zeiger verloren (Systemgeste, Benachrichtigung, App-Wechsel): wie Loslassen behandeln
+    this.el.addEventListener('lostpointercapture', ende);
+    const zuruecksetzen = () => {
+      if (!zeiger.size && !this.zieht) return;
+      zeiger.clear(); pinch = null; start = null;
+      this.zieht = false; this.gezogen = false;
+      this.el.classList.remove('zieht');
+    };
+    document.addEventListener('visibilitychange', zuruecksetzen);
+    addEventListener('blur', zuruecksetzen);
     // Mausrad und Trackpad (Zwei-Finger-Zoom meldet sich als Rad mit Strg)
     this.el.addEventListener('wheel', e => {
       e.preventDefault();
@@ -1863,6 +1877,7 @@ function reiseKarte(r, box, waehlen) {
   const zeiger = new Map();
   let start = null;
   svg.addEventListener('pointerdown', e => {
+    if (e.isPrimary && zeiger.size) { zeiger.clear(); start = null; } // verschluckte Finger vergessen
     zeiger.set(e.pointerId, punkt(e));
     if (zeiger.size === 1) { gezogen = false; start = { p: punkt(e), dx, dy }; }
     else if (zeiger.size === 2) {
@@ -1896,6 +1911,7 @@ function reiseKarte(r, box, waehlen) {
   };
   svg.addEventListener('pointerup', ende);
   svg.addEventListener('pointercancel', ende);
+  svg.addEventListener('lostpointercapture', ende);
   svg.addEventListener('dblclick', e => { e.preventDefault(); const [px, py] = punkt(e); zoomen(k > 1.5 ? 1 : k * 2.5, px, py); });
   return marken;
 }
