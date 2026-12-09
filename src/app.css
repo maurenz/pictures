@@ -108,8 +108,6 @@ html.in-einst .modus { visibility: hidden; }
   transition: transform .2s ease;
 }
 .leiste .plus:active { transform: scale(.94); }
-/* weißer Hof um den Plus-Knopf, hinter der Leistenform: Karte und Inhalt laufen weich aus */
-.leiste::before { content: ''; position: absolute; z-index: -1; left: 184px; top: -25px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(closest-side, #fff 45%, rgba(255, 255, 255, .85) 62%, rgba(255, 255, 255, 0)); pointer-events: none; }
 .leiste .plus svg { width: 24px; height: 24px; stroke-width: 1.8; }
 @media (max-width: 370px) { .leiste { transform: scale(.9); transform-origin: 50% 100%; } }
 /* ein einziger weißer Verlauf hinter der Leiste, in allen Ansichten gleich: setzt knapp über der Leiste ein */
