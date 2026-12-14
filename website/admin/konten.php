@@ -304,12 +304,21 @@ function smtp_senden(array $m, string $an, string $betreff, string $text): void
             }
             $befehl("EHLO $name", [250]);
         }
-        $befehl('AUTH LOGIN', [334]);
-        $befehl(base64_encode((string) $m['benutzer']), [334]);
+        // Anmeldung: AUTH PLAIN bevorzugt, sonst AUTH LOGIN; die Antwort des Servers wird mit ausgegeben
+        $verfahren = preg_match('/^250[ -]AUTH[ =](.*)$/mi', $ehlo, $t) ? strtoupper($t[1]) : '';
+        $benutzer = (string) $m['benutzer'];
+        $passwort = (string) $m['passwort'];
         try {
-            $befehl(base64_encode((string) $m['passwort']), [235]);
+            if (str_contains($verfahren, 'PLAIN') || !str_contains($verfahren, 'LOGIN')) {
+                $befehl('AUTH PLAIN ' . base64_encode("\0" . $benutzer . "\0" . $passwort), [235]);
+            } else {
+                $befehl('AUTH LOGIN', [334]);
+                $befehl(base64_encode($benutzer), [334]);
+                $befehl(base64_encode($passwort), [235]);
+            }
         } catch (RuntimeException $e) {
-            throw new RuntimeException('Anmeldung am Mailserver fehlgeschlagen (Benutzer oder Passwort prüfen).');
+            throw new RuntimeException('Anmeldung am Mailserver abgelehnt für „' . $benutzer . '“ (' . ($verfahren !== '' ? 'Verfahren ' . trim($verfahren) : 'ohne AUTH-Angabe')
+                . ', Passwort ' . mb_strlen($passwort) . ' Zeichen). Antwort: ' . preg_replace('/^Mailserver: /', '', $e->getMessage()));
         }
         $von = (string) $m['absender'];
         $befehl("MAIL FROM:<$von>", [250]);

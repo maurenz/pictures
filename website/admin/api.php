@@ -801,7 +801,8 @@ if ($aktion === 'mail_speichern' && $methode === 'POST') {
     if ($benutzer === '' || !filter_var($absender, FILTER_VALIDATE_EMAIL)) {
         fehler('Bitte Benutzername und Absenderadresse angeben.');
     }
-    $pw = (string) ($e['passwort'] ?? '');
+    // Leerzeichen am Rand stammen fast immer vom Kopieren
+    $pw = trim((string) ($e['passwort'] ?? ''));
     mail_speichern([
         'host' => $host, 'port' => $port, 'benutzer' => $benutzer, 'absender' => $absender,
         'name' => text($e['name'] ?? '', 60),

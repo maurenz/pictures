@@ -180,3 +180,4 @@
 .vw .konto-zeile .titel { white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
 .vw .konto-zeile .unter { overflow-wrap: anywhere; }
 .vw .konto-zeile .link { align-self: center; }
+.vw .pw-zeigen { display: flex; align-items: center; gap: 8px; margin-top: -14px; font-size: 14px; color: var(--grau); }
