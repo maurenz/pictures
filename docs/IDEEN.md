@@ -4,6 +4,8 @@ Gesammelte, noch nicht umgesetzte Ideen. Stand: 30.11.2026. Vor der Umsetzung mi
 
 ## Mehrere Nutzer und „Meine Inhalte“
 
+Umgesetzt (Dezember 2026): Konten mit Einladungslink, Passwort vergessen per SMTP, Besitz je Album/Reise, Personenfilter am Logo. Offen aus der Liste unten: Rollen Betrachter/Mitwirkende, „Für Eingeladene“, gemeinsame Reisen, SQLite.
+
 - Jedes Album und jede Reise gehört genau einer Person; andere werden eingeladen.
 - Rollen: Betrachter (dürfen nicht öffentliche Inhalte sehen), Mitwirkende (Fotos und Stopps hinzufügen, nur Eigenes löschen), Besitzer (alles, auch Freigaben und Löschen).
 - „Meine Inhalte“ mit zwei Listen: „Von mir“ und „Mit mir geteilt“.

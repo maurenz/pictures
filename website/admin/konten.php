@@ -1,0 +1,352 @@
+<?php
+/**
+ * Foto-Portfolio · Konten, Einladungen, Passwort vergessen, E-Mail-Versand
+ */
+
+declare(strict_types=1);
+
+const MAIL_DATEI      = SPEICHER . '/mail.json';      // SMTP-Zugang, nur auf dem Server
+const EINLADUNG_TAGE  = 14;                            // Einladungslink gilt 14 Tage, einmal verwendbar
+const RESET_MINUTEN   = 60;                            // Link „Passwort vergessen“ gilt 1 Stunde
+
+/* ------------------------------------------------------------------ */
+/* Umstellung von der Einzelanmeldung auf Konten                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Bisher: ein Passwort (db.passwort), optional db.email.
+ * Das alte Passwort bleibt als „altPasswort“, bis beide Konten angelegt sind:
+ *  1. erste Anmeldung mit altem Passwort und einer E-Mail → privates Konto, besitzt alle bisherigen Alben und Reisen
+ *  2. Anmeldung mit altem Passwort und einer anderen E-Mail → Admin-Konto
+ * So stehen keine Adressen im (öffentlichen) Quelltext.
+ */
+function db_migrieren(array &$db): bool
+{
+    $geaendert = false;
+    if (!isset($db['nutzer']) || !is_array($db['nutzer'])) {
+        $db['nutzer'] = [];
+        $geaendert = true;
+    }
+    foreach (['einladungen', 'resets'] as $k) {
+        if (!isset($db[$k]) || !is_array($db[$k])) {
+            $db[$k] = [];
+            $geaendert = true;
+        }
+    }
+    if (!isset($db['naechsterNutzer'])) {
+        $db['naechsterNutzer'] = 1;
+        $geaendert = true;
+    }
+    if (!empty($db['passwort'])) {
+        $db['altPasswort'] = $db['passwort'];
+        $db['altBesitzerToken'] = $db['besitzerToken'] ?? null;
+        $db['altEmail'] = $db['email'] ?? null;
+        unset($db['passwort'], $db['besitzerToken'], $db['email']);
+        $geaendert = true;
+    }
+    return $geaendert;
+}
+
+function &nutzer_finden(array &$db, int $id): ?array
+{
+    $null = null;
+    foreach ($db['nutzer'] as &$n) {
+        if ((int) $n['id'] === $id) {
+            return $n;
+        }
+    }
+    return $null;
+}
+
+function nutzer_per_email(array $db, string $email): ?array
+{
+    foreach ($db['nutzer'] as $n) {
+        if (hash_equals(mb_strtolower((string) $n['email']), mb_strtolower($email))) {
+            return $n;
+        }
+    }
+    return null;
+}
+
+/** Öffentlicher Name: Nickname, sonst Teil vor dem @ (keine Adressen auf der Website) */
+function nutzer_name(array $n): string
+{
+    $nick = trim((string) ($n['nick'] ?? ''));
+    return $nick !== '' ? $nick : (string) strstr((string) $n['email'] . '@', '@', true);
+}
+
+function nickname_pruefen(array $db, string $nick, int $ausser = 0): string
+{
+    $nick = trim(preg_replace('/\s+/u', ' ', $nick) ?? '');
+    if (mb_strlen($nick) < 2) {
+        fehler('Bitte einen Nickname mit mindestens 2 Zeichen eingeben.');
+    }
+    if (mb_strlen($nick) > 40) {
+        fehler('Der Nickname darf höchstens 40 Zeichen haben.');
+    }
+    foreach ($db['nutzer'] as $n) {
+        if ((int) $n['id'] !== $ausser && mb_strtolower(nutzer_name($n)) === mb_strtolower($nick)) {
+            fehler('Dieser Nickname ist schon vergeben.', 409);
+        }
+    }
+    return $nick;
+}
+
+function email_pruefen(array $db, string $email, int $ausser = 0): string
+{
+    $email = mb_strtolower(trim($email));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        fehler('Bitte eine gültige E-Mail-Adresse eingeben.');
+    }
+    $n = nutzer_per_email($db, $email);
+    if ($n && (int) $n['id'] !== $ausser) {
+        fehler('Für diese E-Mail-Adresse gibt es schon ein Konto.', 409);
+    }
+    return $email;
+}
+
+/** Neues Konto anlegen (innerhalb von mit_db) */
+function nutzer_anlegen(array &$db, string $email, string $nick, string $hash, string $rolle): array
+{
+    $n = [
+        'id'            => (int) $db['naechsterNutzer'],
+        'email'         => $email,
+        'nick'          => $nick,
+        'passwort'      => $hash,
+        'rolle'         => $rolle === 'admin' ? 'admin' : 'nutzer',
+        'besitzerToken' => freigabe_token(),
+        'erstellt'      => date('c'),
+    ];
+    $db['naechsterNutzer'] = $n['id'] + 1;
+    $db['nutzer'][] = $n;
+    return $n;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sitzung                                                             */
+/* ------------------------------------------------------------------ */
+
+/** Angemeldetes Konto (oder null); prüft, dass es noch existiert */
+function ich(): ?array
+{
+    static $cache = false;
+    if ($cache !== false) {
+        return $cache;
+    }
+    $id = (int) ($_SESSION['nutzer'] ?? 0);
+    if ($id < 1) {
+        return $cache = null;
+    }
+    $db = db_lesen();
+    foreach ($db['nutzer'] as $n) {
+        if ((int) $n['id'] === $id) {
+            return $cache = $n;
+        }
+    }
+    return $cache = null;
+}
+
+function ist_admin(): bool
+{
+    $n = ich();
+    return $n !== null && ($n['rolle'] ?? '') === 'admin';
+}
+
+function admin_pruefen(): void
+{
+    if (!ist_admin()) {
+        fehler('Nur für den Admin.', 403);
+    }
+}
+
+/** Darf das angemeldete Konto diesen Inhalt (Album, Reise, Freigabe) bearbeiten? */
+function darf(array $ding): bool
+{
+    $n = ich();
+    return $n !== null && (($n['rolle'] ?? '') === 'admin' || (int) ($ding['nutzer'] ?? 0) === (int) $n['id']);
+}
+
+function anmelden_als(array $n): void
+{
+    session_regenerate_id(true);
+    $_SESSION['nutzer'] = (int) $n['id'];
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
+
+/** Konto für die Oberfläche (ohne Hash und Schlüssel) */
+function nutzer_info(array $n): array
+{
+    return ['id' => (int) $n['id'], 'email' => (string) $n['email'], 'nick' => nutzer_name($n), 'rolle' => (string) $n['rolle']];
+}
+
+/* ------------------------------------------------------------------ */
+/* Einmal-Schlüssel (Einladung, Passwort vergessen)                    */
+/* ------------------------------------------------------------------ */
+
+function schluessel(): string
+{
+    return rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
+}
+
+function schluessel_hash(string $s): string
+{
+    return hash('sha256', $s);
+}
+
+function schluessel_gueltig(string $s): bool
+{
+    return (bool) preg_match('/^[A-Za-z0-9_-]{24,64}$/', $s);
+}
+
+/** Abgelaufene Einladungen und Rücksetzungen entfernen (innerhalb von mit_db) */
+function schluessel_aufraeumen(array &$db): void
+{
+    $jetzt = time();
+    $db['einladungen'] = array_values(array_filter($db['einladungen'], fn($e) => (int) $e['bis'] > $jetzt && empty($e['benutzt'])));
+    $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['bis'] > $jetzt));
+}
+
+/** Basisadresse der Website (für Links in E-Mails) */
+function basis_url(): string
+{
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9.:-]+$/', $host)) {
+        $host = (string) ($_SERVER['SERVER_NAME'] ?? 'localhost');
+    }
+    $pfad = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/api.php'))), '/');
+    return (ist_https() ? 'https' : 'http') . '://' . $host . $pfad . '/';
+}
+
+/* ------------------------------------------------------------------ */
+/* E-Mail-Versand über SMTP (Zugang nur auf dem Server)                */
+/* ------------------------------------------------------------------ */
+
+/** storage/ von außen sperren (falls die Schutzdatei fehlt) */
+function speicher_schuetzen(): void
+{
+    $ht = SPEICHER . '/.htaccess';
+    if (!is_file($ht)) {
+        @file_put_contents($ht, "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Order allow,deny\n  Deny from all\n</IfModule>\n");
+    }
+}
+
+function mail_lesen(): array
+{
+    $m = is_file(MAIL_DATEI) ? json_decode((string) file_get_contents(MAIL_DATEI), true) : null;
+    return is_array($m) ? $m : [];
+}
+
+function mail_eingerichtet(): bool
+{
+    $m = mail_lesen();
+    return !empty($m['host']) && !empty($m['benutzer']) && !empty($m['passwort']) && !empty($m['absender']);
+}
+
+function mail_speichern(array $m): void
+{
+    speicher_schuetzen();
+    atomar_schreiben(MAIL_DATEI, (string) json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    @chmod(MAIL_DATEI, 0600);
+}
+
+function mime_kopf(string $text): string
+{
+    return preg_match('/[^\x20-\x7E]/', $text) ? '=?UTF-8?B?' . base64_encode($text) . '?=' : $text;
+}
+
+/**
+ * Schlanker SMTP-Versand: Port 465 mit TLS von Anfang an, sonst STARTTLS (Pflicht).
+ * Zertifikate werden immer geprüft. Wirft RuntimeException mit verständlicher Meldung.
+ */
+function smtp_senden(array $m, string $an, string $betreff, string $text): void
+{
+    $host = (string) $m['host'];
+    $port = (int) ($m['port'] ?? 465);
+    $kontext = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $host]]);
+    $ziel = ($port === 465 ? 'ssl://' : 'tcp://') . $host . ':' . $port;
+    $s = @stream_socket_client($ziel, $nr, $fehlertext, 15, STREAM_CLIENT_CONNECT, $kontext);
+    if (!$s) {
+        throw new RuntimeException("Keine Verbindung zum Mailserver ($fehlertext).");
+    }
+    stream_set_timeout($s, 15);
+    $lesen = function () use ($s): array {
+        $zeilen = '';
+        while (($z = fgets($s, 1024)) !== false) {
+            $zeilen .= $z;
+            if (strlen($z) < 4 || $z[3] === ' ') {
+                break;
+            }
+        }
+        return [(int) substr($zeilen, 0, 3), trim($zeilen)];
+    };
+    $befehl = function (string $cmd, array $erwartet) use ($s, $lesen): string {
+        fwrite($s, $cmd . "\r\n");
+        [$code, $antwort] = $lesen();
+        if (!in_array($code, $erwartet, true)) {
+            throw new RuntimeException('Mailserver: ' . $antwort);
+        }
+        return $antwort;
+    };
+    try {
+        [$code, $gruss] = $lesen();
+        if ($code !== 220) {
+            throw new RuntimeException('Mailserver: ' . $gruss);
+        }
+        $name = preg_replace('/[^A-Za-z0-9.-]/', '', (string) ($_SERVER['SERVER_NAME'] ?? 'localhost')) ?: 'localhost';
+        $ehlo = $befehl("EHLO $name", [250]);
+        if ($port !== 465) {
+            if (stripos($ehlo, 'STARTTLS') === false) {
+                throw new RuntimeException('Der Mailserver bietet keine Verschlüsselung (STARTTLS) an.');
+            }
+            $befehl('STARTTLS', [220]);
+            if (!stream_socket_enable_crypto($s, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT)) {
+                throw new RuntimeException('Verschlüsselte Verbindung zum Mailserver fehlgeschlagen.');
+            }
+            $befehl("EHLO $name", [250]);
+        }
+        $befehl('AUTH LOGIN', [334]);
+        $befehl(base64_encode((string) $m['benutzer']), [334]);
+        try {
+            $befehl(base64_encode((string) $m['passwort']), [235]);
+        } catch (RuntimeException $e) {
+            throw new RuntimeException('Anmeldung am Mailserver fehlgeschlagen (Benutzer oder Passwort prüfen).');
+        }
+        $von = (string) $m['absender'];
+        $befehl("MAIL FROM:<$von>", [250]);
+        $befehl("RCPT TO:<$an>", [250, 251]);
+        $befehl('DATA', [354]);
+        $domain = substr(strrchr($von, '@') ?: '@localhost', 1);
+        $kopf = [
+            'Date: ' . date('r'),
+            'From: ' . mime_kopf((string) ($m['name'] ?? 'Fotos')) . " <$von>",
+            "To: <$an>",
+            'Subject: ' . mime_kopf($betreff),
+            'Message-ID: <' . bin2hex(random_bytes(12)) . "@$domain>",
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+        ];
+        $koerper = chunk_split(base64_encode($text), 76, "\r\n");
+        fwrite($s, implode("\r\n", $kopf) . "\r\n\r\n" . $koerper . "\r\n.\r\n");
+        [$code, $antwort] = $lesen();
+        if ($code !== 250) {
+            throw new RuntimeException('Mailserver: ' . $antwort);
+        }
+        $befehl('QUIT', [221]);
+    } finally {
+        fclose($s);
+    }
+}
+
+function mail_senden(string $an, string $betreff, string $text): void
+{
+    if (!mail_eingerichtet()) {
+        fehler('Der E-Mail-Versand ist noch nicht eingerichtet. Bitte den Admin fragen.', 503);
+    }
+    try {
+        smtp_senden(mail_lesen(), $an, $betreff, $text);
+    } catch (RuntimeException $e) {
+        error_log('Mailversand: ' . $e->getMessage());
+        fehler('Die E-Mail konnte nicht gesendet werden. ' . $e->getMessage(), 502);
+    }
+}

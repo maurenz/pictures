@@ -170,3 +170,13 @@
 .vw .mini:disabled { opacity: .3; cursor: default; }
 .vw .mini.gefahr { color: var(--rot); }
 .vw .stopps > .knopf { align-self: flex-start; }
+
+/* Konten, Einladungen, E-Mail-Versand */
+.vw .knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; }
+.vw .einladung-neu { display: flex; flex-direction: column; gap: 12px; }
+.vw .einladung-neu input { font-size: 14px; }
+.vw .konten-liste { display: flex; flex-direction: column; }
+.vw .konto-zeile { min-height: 62px; }
+.vw .konto-zeile .titel { white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
+.vw .konto-zeile .unter { overflow-wrap: anywhere; }
+.vw .konto-zeile .link { align-self: center; }

@@ -126,37 +126,39 @@ Unter **Routen** (Einstellungen) legst du geplante oder vergangene Reisen an:
 
 Auf der Website schaltet der Schalter oben rechts zwischen **Alben** und **Routen** um. Im Routen-Modus zeigen Globus, Zeitstrahl und Kacheln die Reisen; ein Tipp auf eine Reise öffnet Karte und alle Fotos zum Durchwischen.
 
-## Anmelden auf der Website
+## Konten und Anmelden
 
-Das Personensymbol unten rechts öffnet die **Einstellungen**. Dort meldest du dich mit E-Mail und Passwort an (dasselbe Passwort wie in der Verwaltung). Die erste Anmeldung mit E-Mail speichert die Adresse; ändern kannst du sie in der Verwaltung unter Einstellungen. Angemeldet führt das Kamera-Symbol unten zu „Neues Album“ und „Neue Reise“, die Einstellungen zu Alben, Reisen, Freigaben und Konto.
+Die Website hat Konten für mehrere Personen. Jede Person meldet sich mit **E-Mail und Passwort** an (Personensymbol unten rechts → Einstellungen) und bearbeitet nur ihre eigenen Alben, Routen und Freigaben. Das **Admin-Konto** sieht und bearbeitet alles und verwaltet zusätzlich Konten, Einladungen und den E-Mail-Versand.
 
-## Freigabelinks
+### Umstellung von der bisherigen Einzelanmeldung (einmalig)
 
-Jedes Album hat einen Status: **Entwurf** (nirgends sichtbar), **Mit Link** (nur für Freigaben) oder **Online** (für alle).
+Nach dem Update gilt das bisherige Passwort noch für genau zwei neue Konten:
 
-Unter **Freigaben** legst du beliebig viele geheime Links an, zum Beispiel „Familie“ oder „Freunde“. Jeder Link zeigt die ganze Website mit allen öffentlichen Alben und zusätzlich den Alben, die du dort ankreuzt (nur Alben mit Status „Mit Link“). Wer den Link einmal geöffnet hat, sieht die freigegebenen Alben auch beim nächsten Besuch.
+1. **Zuerst** mit der privaten Adresse und dem bisherigen Passwort anmelden. Daraus entsteht das private Konto; es übernimmt alle bisherigen Alben, Routen und Freigaben.
+2. **Danach** abmelden und mit der Admin-Adresse und demselben Passwort anmelden. Daraus entsteht das Admin-Konto. Ab jetzt gilt das alte Passwort nicht mehr allein.
+3. Im Admin-Konto unter Konto ein **neues Passwort** setzen, damit sich beide Konten unterscheiden.
 
-- **Kopieren:** Link in die Zwischenablage, dann per Nachricht verschicken.
-- **aktiv:** Haken entfernen schaltet den Link vorübergehend ab.
-- **Neuen Link erzeugen:** Der bisherige Link funktioniert danach nicht mehr (zum Beispiel, wenn er weitergegeben wurde).
-- **Freigabe löschen:** Link und Auswahl werden entfernt.
+Die Reihenfolge ist wichtig: Das erste Konto bekommt die Inhalte, das zweite wird Admin.
 
-**Du selbst siehst alles:** Sobald du in der Verwaltung angemeldet bist, zeigt die Website auf diesem Gerät alle Alben – auch Entwürfe und „Mit Link“ –, egal mit welcher Adresse sie geöffnet wird. Das gilt auch für die Web-App vom Home-Bildschirm: dort einmal über die Einstellungen (Personensymbol unten rechts) anmelden. Abmelden beendet das auf dem Gerät; ein neues Passwort beendet es auf allen Geräten.
+### Personen einladen
 
-Die Bilddateien selbst sind nicht verschlüsselt: Wer eine genaue Bildadresse kennt, kann ein Bild laden. Die Freigaben verhindern, dass Alben auf der Website auftauchen.
+Admin → Einstellungen → **Konten und Einladungen** → **Einladungslink erstellen**. Der Link ist einmal verwendbar und 14 Tage gültig; er wird nur in diesem Moment angezeigt. Wer ihn öffnet, legt selbst Nickname, E-Mail und Passwort fest. Offene Einladungen lassen sich zurückziehen; Konten ohne Inhalte lassen sich löschen.
 
-## Sicherung
+### Nickname und Personenauswahl
 
-- Die Verwaltung legt täglich automatisch eine Sicherung der Albumdaten in `storage/backup/` an und behält die letzten 14 Tage.
-- Für eine vollständige Sicherung gelegentlich per FTP die Ordner `storage/`, `media/` und `data/` herunterladen.
-- **Wiederherstellen:** Die drei Ordner wieder hochladen.
+Der Nickname erscheint öffentlich in der Auswahl oben links (Tipp auf Logo und Schriftzug, sobald mindestens zwei Personen Inhalte haben). Dort lässt sich zwischen **Alle** und einer Person wählen; Globus, Zeitstrahl, Kacheln und Routen zeigen dann nur deren Inhalte, und statt des Schriftzugs steht ihr Name. E-Mail-Adressen erscheinen nirgends öffentlich. Nickname, E-Mail und Passwort ändert jede Person unter **Konto**.
 
-## Passwort vergessen
+### E-Mail-Versand einrichten (für „Passwort vergessen“)
 
-1. Per FTP die Datei `storage/db.json` herunterladen und mit einem Texteditor öffnen.
-2. Die Zeile `"passwort": "…"` ändern in `"passwort": null` und die Datei wieder hochladen.
-3. Eine neue Textdatei `storage/einrichtungscode.txt` anlegen. Ihr Inhalt ist ein selbst gewählter Code mit mindestens 8 Zeichen.
-4. Die Website öffnen, Einstellungen → Alben, den Code eingeben und ein neues Passwort setzen. Die Textdatei wird danach automatisch gelöscht.
+1. Im netcup-Kundenbereich (Webhosting → E-Mail) ein Postfach anlegen, z. B. `noreply@deine-domain.de`.
+2. Admin → Einstellungen → **E-Mail-Versand**: SMTP-Server (steht beim Postfach, Form `mxXXXX.netcup.net`), Port **465**, Benutzername (die volle Adresse), Passwort des Postfachs, Absenderadresse und Absendername eintragen, **Speichern**.
+3. **Testnachricht an mich** prüft die Verbindung (geht an die Adresse des Admin-Kontos).
+
+Die Zugangsdaten liegen nur auf dem Server in `storage/mail.json` (von außen gesperrt), nie im Repository.
+
+### Notfall: kein Konto kommt mehr hinein
+
+Wenn auch „Passwort vergessen“ nicht hilft (z. B. Mailversand nicht eingerichtet): Per FTP `storage/db.json` sichern, bei dem betroffenen Konto unter `"nutzer"` den Wert von `"passwort"` durch einen neuen Hash ersetzen lassen oder die Hilfe einer kundigen Person holen. Ohne Konten (leere Liste `"nutzer"`) führt `storage/einrichtungscode.txt` (selbst gewählter Code, mindestens 8 Zeichen) wieder zur Einrichtung eines Admin-Kontos.
 
 ## Updates einspielen
 

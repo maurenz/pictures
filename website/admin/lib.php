@@ -105,13 +105,15 @@ function db_leer(): array
 {
     return [
         'version'        => 1,
-        'passwort'       => null,
         'naechstesAlbum' => 1,
         'alben'          => [],
         'freigaben'      => [],
         'reisen'         => [],
         'naechsteReise'  => 1,
-        'email'          => null,
+        'nutzer'         => [],
+        'naechsterNutzer' => 1,
+        'einladungen'    => [],
+        'resets'         => [],
         'einstellungen'  => [
             'ueber'       => '',
             'kontakt'     => '',
@@ -130,7 +132,9 @@ function db_lesen(): array
     if (!is_array($daten)) {
         fehler('Datenbank beschädigt. Bitte Sicherung aus storage/backup einspielen.', 500);
     }
-    return $daten + db_leer();
+    $daten += db_leer();
+    db_migrieren($daten); // alte Einzelanmeldung: wird beim nächsten Schreiben übernommen
+    return $daten;
 }
 
 function atomar_schreiben(string $datei, string $inhalt): void
@@ -159,6 +163,7 @@ function db_schreiben(array $db): void
             @unlink($alt);
         }
     }
+    speicher_schuetzen();
     atomar_schreiben(DB_DATEI, (string) $json);
     exportieren($db);
 }
@@ -185,6 +190,10 @@ function &album_finden(array &$db, int $nr): array
 {
     foreach ($db['alben'] as &$a) {
         if ((int) $a['nr'] === $nr) {
+            // nur eigene Alben bearbeiten (Admin: alle)
+            if (function_exists('ich') && ich() !== null && !darf($a)) {
+                fehler('Dieses Album gehört einer anderen Person.', 403);
+            }
             return $a;
         }
     }
@@ -200,6 +209,7 @@ function album_oeffentlich(array $a): array
 {
     return [
         'nr'        => (int) $a['nr'],
+        'von'       => (int) ($a['nutzer'] ?? 0),
         'titel'     => (string) $a['titel'],
         'monat'     => (int) $a['monat'],
         'jahr'      => (int) $a['jahr'],
@@ -316,7 +326,10 @@ function album_sichtbar(array $a, ?array $freigabe = null): bool
     }
     $status = $a['status'] ?? '';
     if ($status === 'online' || !empty($freigabe['alle'])) {
-        return true; // Besitzeransicht: alle Alben mit Fotos, auch Entwürfe
+        return true; // Admin-Ansicht: alle Alben mit Fotos, auch Entwürfe
+    }
+    if (!empty($freigabe['nutzer']) && (int) ($a['nutzer'] ?? 0) === (int) $freigabe['nutzer']) {
+        return true; // Besitzeransicht: eigene Alben, auch Entwürfe
     }
     return $freigabe !== null && $status === 'link' && in_array((int) $a['nr'], array_map('intval', $freigabe['alben'] ?? []), true);
 }
@@ -333,7 +346,8 @@ function reise_sichtbar(array $r, ?array $freigabe = null): bool
     if (empty($r['stopps'])) {
         return false;
     }
-    return ($r['status'] ?? '') === 'online' || !empty($freigabe['alle']);
+    return ($r['status'] ?? '') === 'online' || !empty($freigabe['alle'])
+        || (!empty($freigabe['nutzer']) && (int) ($r['nutzer'] ?? 0) === (int) $freigabe['nutzer']);
 }
 
 /** Reise für die Website; verknüpfte Alben nur, wenn sie in diesem Export sichtbar sind */
@@ -341,6 +355,7 @@ function reise_oeffentlich(array $r, array $sichtbareAlben): array
 {
     return [
         'nr'     => (int) $r['nr'],
+        'von'    => (int) ($r['nutzer'] ?? 0),
         'titel'  => (string) $r['titel'],
         'text'   => (string) ($r['text'] ?? ''),
         'stopps' => array_map(fn($s) => [
@@ -387,14 +402,19 @@ function stopps_bereinigen(mixed $liste, array $albumNummern): array
     return $stopps;
 }
 
-/** Schlüssel der Besitzeransicht; wird beim ersten Bedarf angelegt (und beim Passwortwechsel erneuert) */
+/** Schlüssel der Besitzeransicht des angemeldeten Kontos; neu beim Passwortwechsel */
 function besitzer_token(bool $neu = false): string
 {
-    return mit_db(function (array &$db) use ($neu) {
-        if ($neu || !preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($db['besitzerToken'] ?? ''))) {
-            $db['besitzerToken'] = freigabe_token();
+    $ich = ich();
+    if ($ich === null) {
+        return '';
+    }
+    return mit_db(function (array &$db) use ($neu, $ich) {
+        $n = &nutzer_finden($db, (int) $ich['id']);
+        if ($neu || !preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($n['besitzerToken'] ?? ''))) {
+            $n['besitzerToken'] = freigabe_token();
         }
-        return $db['besitzerToken'];
+        return $n['besitzerToken'];
     });
 }
 
@@ -412,9 +432,19 @@ function exportieren(array $db): void
         @mkdir(FREIGABEN, 0755, true);
     }
     $gueltig = [];
-    // Besitzeransicht nach dem Anmelden (auch in der Web-App vom Home-Bildschirm): alle Alben
-    if (preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($db['besitzerToken'] ?? ''))) {
-        $datei = FREIGABEN . '/' . $db['besitzerToken'] . '.json';
+    // Besitzeransicht nach dem Anmelden (auch in der Web-App vom Home-Bildschirm):
+    // je Konto öffentliche plus eigene Inhalte, beim Admin alle
+    foreach ($db['nutzer'] ?? [] as $n) {
+        if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($n['besitzerToken'] ?? ''))) {
+            continue;
+        }
+        $datei = FREIGABEN . '/' . $n['besitzerToken'] . '.json';
+        exportieren_fuer($db, ($n['rolle'] ?? '') === 'admin' ? ['alle' => true] : ['nutzer' => (int) $n['id']], $datei);
+        $gueltig[] = realpath($datei);
+    }
+    // Übergang: bisherige Besitzeransicht bleibt gültig, bis die Konten angelegt sind
+    if (!empty($db['altPasswort']) && preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($db['altBesitzerToken'] ?? ''))) {
+        $datei = FREIGABEN . '/' . $db['altBesitzerToken'] . '.json';
         exportieren_fuer($db, ['alle' => true], $datei);
         $gueltig[] = realpath($datei);
     }
@@ -461,11 +491,26 @@ function exportieren_fuer(array $db, ?array $freigabe, string $ziel): void
         ],
         'alben'   => $alben,
         'reisen'  => $reisen,
+        // Personen mit Inhalten in diesem Export (nur Nickname, keine Adressen) für den Filter am Logo
+        'personen' => personen_fuer($db, $alben, $reisen),
     ];
     if (!is_dir(dirname($ziel))) {
         @mkdir(dirname($ziel), 0755, true);
     }
     atomar_schreiben($ziel, (string) json_encode($export, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+
+function personen_fuer(array $db, array $alben, array $reisen): array
+{
+    $ids = array_unique(array_merge(array_map(fn($a) => (int) $a['von'], $alben), array_map(fn($r) => (int) $r['von'], $reisen)));
+    $liste = [];
+    foreach ($db['nutzer'] ?? [] as $n) {
+        if (in_array((int) $n['id'], $ids, true)) {
+            $liste[] = ['id' => (int) $n['id'], 'name' => nutzer_name($n)];
+        }
+    }
+    usort($liste, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+    return $liste;
 }
 
 /* ------------------------------------------------------------------ */
@@ -782,3 +827,5 @@ Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Lösch
 Stand: [Monat Jahr]
 TXT;
 }
+
+require __DIR__ . '/konten.php';

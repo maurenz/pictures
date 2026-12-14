@@ -217,14 +217,16 @@ function knopf(text, onclick, klasse = 'knopf') {
 
 function einrichtenAnsicht() {
   const code = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+  const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off' });
   const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10' });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
   const los = async e => {
     e.preventDefault();
     if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
     try {
-      const r = await api('einrichten', { daten: { code: code.value, passwort: pw.value } });
+      const r = await api('einrichten', { daten: { code: code.value, email: email.value, passwort: pw.value } });
       besitzerMerken(r.besitzer);
+      ichMerken(r.ich);
       CSRF = r.csrf;
       meldung('Verwaltung eingerichtet.');
       zeigen(ZIEL, AKTUELL);
@@ -235,6 +237,7 @@ function einrichtenAnsicht() {
     h('h1', { text: 'Einrichten' }),
     h('p', { class: 'hinweis', text: 'Den Einrichtungscode findest du in der Datei EINRICHTUNGSCODE.txt im heruntergeladenen Paket. Wähle danach ein Passwort mit mindestens 10 Zeichen.' }),
     feld('Einrichtungscode', code),
+    feld('E-Mail des Admin-Kontos', email),
     feld('Neues Passwort', pw),
     feld('Passwort wiederholen', pw2),
     h('button', { type: 'submit', class: 'knopf voll', text: 'Einrichten' })));
@@ -249,6 +252,7 @@ function loginAnsicht() {
     try {
       const r = await api('anmelden', { daten: { email: email.value, passwort: pw.value } });
       besitzerMerken(r.besitzer);
+      ichMerken(r.ich);
       CSRF = r.csrf;
       zeigen(ZIEL, AKTUELL);
     } catch (err) { meldung(err.message, 'fehler'); pw.select(); }
@@ -256,13 +260,17 @@ function loginAnsicht() {
   seite(h('form', { class: 'login', onsubmit: los },
     h('h1', { text: 'Anmelden' }),
     h('p', { class: 'hinweis', text: 'Bitte erneut anmelden, um fortzufahren.' }),
-    feld('E-Mail', email, 'falls hinterlegt'),
+    feld('E-Mail', email),
     feld('Passwort', pw),
     h('button', { type: 'submit', class: 'knopf voll', text: 'Anmelden' })));
   email.focus();
 }
 
 function navigation() { return null; }
+
+const istAdmin = () => !!(STAND.ich && STAND.ich.rolle === 'admin');
+// der Admin sieht die Inhalte aller Personen: dazu, von wem sie sind
+const vonText = x => (istAdmin() && x.vonName && x.nutzer !== STAND.ich.id ? ` · ${x.vonName}` : '');
 
 async function listeAnsicht() {
   try { const d = await api('daten'); STAND = d; } catch { /* mit vorhandenem Stand */ }
@@ -275,7 +283,7 @@ async function listeAnsicht() {
       h('span', { class: 'nr zahl', text: nummerText(a.nr) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: a.titel }),
-        h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}` })),
+        h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) })));
   }
   seite(
@@ -721,17 +729,11 @@ async function freigabenAnsicht() {
     navigation('freigaben'));
 }
 
-function einstellungenAnsicht() {
-  const e = { ...STAND.einstellungen };
-  const ueber = h('textarea', { rows: '6', oninput: () => { e.ueber = ueber.value; } });
-  ueber.value = e.ueber || '';
-  const kontakt = h('input', { type: 'email', value: e.kontakt || '', oninput: () => { e.kontakt = kontakt.value; } });
-  const impressum = h('textarea', { rows: '12', oninput: () => { e.impressum = impressum.value; } });
-  impressum.value = e.impressum || '';
-  const datenschutz = h('textarea', { rows: '16', oninput: () => { e.datenschutz = datenschutz.value; } });
-  datenschutz.value = e.datenschutz || '';
-  const speichern = async () => {
-    try { await api('einstellungen', { daten: e }); STAND.einstellungen = e; meldung('Einstellungen gespeichert.'); } catch (err) { meldung(err.message, 'fehler'); }
+function kontoAnsicht() {
+  const ich = STAND.ich || {};
+  const nick = h('input', { type: 'text', autocomplete: 'nickname', maxlength: '40', value: ich.nick || '' });
+  const nickSpeichern = async () => {
+    try { const r = await api('nickname', { daten: { nick: nick.value } }); STAND.ich.nick = r.nick; ichMerken(STAND.ich); meldung('Nickname gespeichert.'); } catch (err) { meldung(err.message, 'fehler'); }
   };
   const alt = h('input', { type: 'password', autocomplete: 'current-password' });
   const neu = h('input', { type: 'password', autocomplete: 'new-password' });
@@ -740,16 +742,20 @@ function einstellungenAnsicht() {
     if (neu.value !== neu2.value) { meldung('Die neuen Passwörter stimmen nicht überein.', 'fehler'); return; }
     try { const r = await api('passwort', { daten: { alt: alt.value, neu: neu.value } }); besitzerMerken(r.besitzer); alt.value = neu.value = neu2.value = ''; meldung('Passwort geändert.'); } catch (err) { meldung(err.message, 'fehler'); }
   };
-  const emailNeu = h('input', { type: 'email', autocomplete: 'username', value: STAND.email || '' });
+  const emailNeu = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', value: STAND.email || '' });
   const emailPw = h('input', { type: 'password', autocomplete: 'current-password' });
   const emailSpeichern = async () => {
-    try { const r = await api('email', { daten: { email: emailNeu.value, passwort: emailPw.value } }); STAND.email = r.email; emailPw.value = ''; meldung(r.email ? 'Anmelde-E-Mail gespeichert.' : 'Anmeldung jetzt ohne E-Mail.'); } catch (err) { meldung(err.message, 'fehler'); }
+    try { const r = await api('email', { daten: { email: emailNeu.value, passwort: emailPw.value } }); STAND.email = r.email; STAND.ich.email = r.email; ichMerken(STAND.ich); emailPw.value = ''; meldung('Anmelde-E-Mail gespeichert.'); } catch (err) { meldung(err.message, 'fehler'); }
   };
   seite(
     h('header', { class: 'vw-kopf' }, h('h1', { text: 'Konto' })),
     h('form', { class: 'formular', onsubmit: ev => ev.preventDefault() },
-      h('h2', { class: 'label', text: 'Anmelde-E-Mail' }),
-      h('p', { class: 'hinweis', text: 'Mit dieser Adresse und dem Passwort meldest du dich an. Leer lassen, um nur mit dem Passwort anzumelden.' }),
+      h('h2', { class: 'label', text: 'Nickname' }),
+      h('p', { class: 'hinweis', text: 'So erscheinst du in der Auswahl oben links. Die E-Mail-Adresse ist nirgends öffentlich sichtbar.' }),
+      feld('Nickname', nick),
+      knopf('Nickname speichern', nickSpeichern),
+      h('h2', { class: 'label abstand', text: 'Anmelde-E-Mail' }),
+      h('p', { class: 'hinweis', text: 'Mit dieser Adresse meldest du dich an. Dorthin kommt auch der Link, wenn du das Passwort vergessen hast.' }),
       feld('E-Mail', emailNeu),
       feld('Passwort zur Bestätigung', emailPw),
       knopf('E-Mail speichern', emailSpeichern),
@@ -757,15 +763,155 @@ function einstellungenAnsicht() {
       feld('Bisheriges Passwort', alt),
       feld('Neues Passwort', neu, 'mindestens 10 Zeichen'),
       feld('Neues Passwort wiederholen', neu2),
-      knopf('Passwort ändern', pwAendern),
-      h('h2', { class: 'label abstand', text: 'Texte der Infoseiten' }),
-      feld('Über mich', ueber),
-      feld('Kontakt-E-Mail', kontakt, 'optional, erscheint auf „Über mich“'),
-      feld('Impressum', impressum),
-      feld('Datenschutzerklärung', datenschutz),
-      h('p', { class: 'hinweis', text: 'Platzhalter in eckigen Klammern [ ] bitte ersetzen. Die Vorlagen sind keine Rechtsberatung.' }),
-      knopf('Texte speichern', speichern, 'knopf voll')),
-    navigation('einstellungen'));
+      knopf('Passwort ändern', pwAendern)),
+    navigation('konto'));
+}
+
+/* ---------- Admin: Konten und Einladungen ---------- */
+
+const datumKurzText = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
+
+async function kontenAnsicht() {
+  let d;
+  try { d = await api('konten'); } catch (err) { seite(h('div', { class: 'login' }, h('p', { text: err.message }))); return; }
+  const linkBox = h('div', { class: 'einladung-neu', hidden: true });
+  const erstellen = async () => {
+    try {
+      const r = await api('einladung_erstellen', { daten: {} });
+      const feldLink = h('input', { type: 'text', readonly: true, value: r.link, onfocus: e => e.target.select() });
+      linkBox.replaceChildren(
+        feld('Einladungslink', feldLink),
+        h('p', { class: 'hinweis', text: `Einmal verwendbar, ${r.tage} Tage gültig. Der Link wird nur jetzt angezeigt – schicke ihn direkt weiter.` }),
+        h('div', { class: 'knopfreihe' },
+          knopf('Link kopieren', () => kopieren(r.link)),
+          navigator.share ? knopf('Teilen …', () => navigator.share({ title: 'Einladung', text: 'Hier kannst du dein Konto anlegen:', url: r.link }).catch(() => {}), 'knopf fertig') : null));
+      linkBox.hidden = false;
+      offen.replaceChildren(...offeneListe((await api('konten')).einladungen));
+    } catch (err) { meldung(err.message, 'fehler'); }
+  };
+  const offeneListe = liste => (liste.length ? liste.map(e => h('div', { class: 'zeile konto-zeile' },
+    h('span', { class: 'nr', text: '–' }),
+    h('span', { class: 'mitte' }, h('span', { class: 'titel', text: 'Offene Einladung' }), h('span', { class: 'unter', text: `erstellt ${datumKurzText(e.erstellt)} · gültig bis ${datumKurzText(e.bis)}` })),
+    h('button', { type: 'button', class: 'link', text: 'Zurückziehen', onclick: async () => {
+      if (!confirm('Einladung zurückziehen? Der Link funktioniert danach nicht mehr.')) return;
+      try { await api('einladung_loeschen', { daten: { id: e.id } }); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
+    } }))) : [h('p', { class: 'hinweis', text: 'Keine offenen Einladungen.' })]);
+  const offen = h('div', { class: 'konten-liste' }, ...offeneListe(d.einladungen));
+  const konten = h('div', { class: 'konten-liste' }, ...d.konten.map(k => h('div', { class: 'zeile konto-zeile' },
+    h('span', { class: 'nr zahl', text: pad(k.id, 2) }),
+    h('span', { class: 'mitte' },
+      h('span', { class: 'titel', text: k.nick }),
+      h('span', { class: 'unter', text: [k.email, k.rolle === 'admin' ? 'Admin' : null, `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}`, `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}`].filter(Boolean).join(' · ') })),
+    k.id !== STAND.ich.id && !k.alben && !k.reisen ? h('button', { type: 'button', class: 'link', text: 'Löschen', onclick: async () => {
+      if (!confirm(`Konto „${k.nick}“ löschen?`)) return;
+      try { await api('konto_loeschen', { daten: { id: k.id } }); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
+    } }) : h('span'))));
+  seite(
+    h('header', { class: 'vw-kopf' }, h('h1', { text: 'Konten' })),
+    h('div', { class: 'formular' },
+      h('h2', { class: 'label', text: 'Einladen' }),
+      h('p', { class: 'hinweis', text: 'Wer den Link öffnet, legt selbst Nickname, E-Mail und Passwort fest.' }),
+      knopf('Einladungslink erstellen', erstellen),
+      linkBox,
+      h('h2', { class: 'label abstand', text: 'Offene Einladungen' }),
+      offen,
+      h('h2', { class: 'label abstand', text: 'Konten' }),
+      konten,
+      d.mail && d.mail.host ? null : h('p', { class: 'hinweis', text: 'Hinweis: Solange der E-Mail-Versand nicht eingerichtet ist, funktioniert „Passwort vergessen“ nicht.' })),
+    navigation('konten'));
+}
+
+/* ---------- Admin: E-Mail-Versand (SMTP) ---------- */
+
+async function mailAnsicht() {
+  let d;
+  try { d = await api('konten'); } catch (err) { seite(h('div', { class: 'login' }, h('p', { text: err.message }))); return; }
+  const m = d.mail;
+  const host = h('input', { type: 'text', autocapitalize: 'off', spellcheck: 'false', placeholder: 'z. B. mx2f12.netcup.net', value: m.host });
+  const port = h('select', {}, h('option', { value: '465', text: '465 · SSL/TLS (empfohlen)' }), h('option', { value: '587', text: '587 · STARTTLS' }));
+  port.value = String(m.port || 465);
+  const benutzer = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: m.benutzer });
+  const pw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: m.passwortGesetzt ? 'gespeichert – leer lassen zum Behalten' : '' });
+  const absender = h('input', { type: 'email', autocapitalize: 'off', value: m.absender });
+  const name = h('input', { type: 'text', value: m.name || 'Franzi & Mauritz' });
+  const speichern = async () => {
+    try {
+      await api('mail_speichern', { daten: { host: host.value, port: Number(port.value), benutzer: benutzer.value, passwort: pw.value, absender: absender.value, name: name.value } });
+      pw.value = ''; pw.placeholder = 'gespeichert – leer lassen zum Behalten';
+      meldung('E-Mail-Versand gespeichert.');
+    } catch (err) { meldung(err.message, 'fehler'); }
+  };
+  const testen = async () => {
+    meldung('Sende Testnachricht …');
+    try { const r = await api('mail_test', { daten: {} }); meldung(`Testnachricht an ${r.an} gesendet.`); } catch (err) { meldung(err.message, 'fehler'); }
+  };
+  seite(
+    h('header', { class: 'vw-kopf' }, h('h1', { text: 'E-Mail-Versand' })),
+    h('form', { class: 'formular', onsubmit: ev => { ev.preventDefault(); speichern(); } },
+      h('p', { class: 'hinweis', text: 'Für „Passwort vergessen“. Die Daten findest du im netcup-Webhosting-Panel beim Postfach. Sie werden nur auf dem Server gespeichert.' }),
+      feld('SMTP-Server', host),
+      feld('Port', port),
+      feld('Benutzername', benutzer, 'meist die volle Adresse'),
+      feld('Passwort des Postfachs', pw),
+      feld('Absenderadresse', absender),
+      feld('Absendername', name),
+      h('div', { class: 'knopfreihe' },
+        h('button', { type: 'submit', class: 'knopf', text: 'Speichern' }),
+        knopf('Testnachricht an mich', testen, 'knopf fertig'))),
+    navigation('mail'));
+}
+
+/* ---------- Ohne Anmeldung: Einladung annehmen, neues Passwort ---------- */
+
+function nachAnmeldung(r) {
+  besitzerMerken(r.besitzer);
+  ichMerken(r.ich);
+  location.hash = '#/einstellungen';
+  location.reload();
+}
+
+async function einladungAnsicht(token) {
+  let ok = false;
+  try { ok = (await api('einladung_pruefen', { query: { token } })).gueltig; } catch { /* unten */ }
+  if (!ok) {
+    seite(h('div', { class: 'login' }, h('h1', { text: 'Einladung' }),
+      h('p', { class: 'hinweis', text: 'Dieser Einladungslink ist nicht mehr gültig. Er wurde schon benutzt oder ist abgelaufen. Bitte um einen neuen Link.' })));
+    return;
+  }
+  const nick = h('input', { type: 'text', autocomplete: 'nickname', maxlength: '40', required: true });
+  const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', required: true });
+  const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10', required: true });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+  const los = async e => {
+    e.preventDefault();
+    if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
+    try { nachAnmeldung(await api('einladung_annehmen', { daten: { token, nick: nick.value, email: email.value, passwort: pw.value } })); }
+    catch (err) { meldung(err.message, 'fehler'); }
+  };
+  seite(h('form', { class: 'login', onsubmit: los },
+    h('h1', { text: 'Konto anlegen' }),
+    h('p', { class: 'hinweis', text: 'Du wurdest eingeladen. Der Nickname erscheint in der Auswahl oben links; die E-Mail-Adresse ist nicht öffentlich.' }),
+    feld('Nickname', nick),
+    feld('E-Mail', email),
+    feld('Passwort', pw, 'mindestens 10 Zeichen'),
+    feld('Passwort wiederholen', pw2),
+    h('button', { type: 'submit', class: 'knopf voll', text: 'Konto anlegen' })));
+}
+
+function passwortNeuAnsicht(token) {
+  const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10', required: true });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+  const los = async e => {
+    e.preventDefault();
+    if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
+    try { nachAnmeldung(await api('passwort_neu', { daten: { token, passwort: pw.value } })); }
+    catch (err) { meldung(err.message, 'fehler'); }
+  };
+  seite(h('form', { class: 'login', onsubmit: los },
+    h('h1', { text: 'Neues Passwort' }),
+    feld('Neues Passwort', pw, 'mindestens 10 Zeichen'),
+    feld('Passwort wiederholen', pw2),
+    h('button', { type: 'submit', class: 'knopf voll', text: 'Passwort speichern' })));
 }
 
 /* ---------- Reisen ---------- */
@@ -791,7 +937,7 @@ async function reisenAnsicht() {
       h('span', { class: 'nr zahl', text: pad(r.nr, 2) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: r.titel }),
-        h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}` })),
+        h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}${vonText(r)}` })),
       h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' })));
   }
   seite(
@@ -953,6 +1099,7 @@ async function vorbereiten() {
   if (!s.angemeldet) return 'anmelden';
   STAND = await api('daten');
   besitzerMerken(STAND.besitzer);
+  ichMerken(STAND.ich);
   if (!hintergrundGestartet) {
     hintergrundGestartet = true;
     if (!s.https) meldung('Achtung: Die Verbindung ist nicht verschlüsselt (kein HTTPS).', 'fehler');
@@ -969,6 +1116,14 @@ async function zeigen(ziel, ansicht) {
   ungespeichert = false;
   sofortSpeichern = null;
   try {
+    const { seite: s0, nr: n0 } = ansicht;
+    // Einladung und neues Passwort funktionieren ohne Anmeldung
+    if (s0 === 'einladung' || s0 === 'passwort') {
+      CSRF = (await api('status')).csrf;
+      if (ZIEL !== ziel) return;
+      if (s0 === 'einladung') einladungAnsicht(String(n0 || '')); else passwortNeuAnsicht(String(n0 || ''));
+      return;
+    }
     const stand = await vorbereiten();
     if (ZIEL !== ziel) return;
     if (stand === 'einrichten') { einrichtenAnsicht(); return; }
@@ -978,7 +1133,9 @@ async function zeigen(ziel, ansicht) {
     else if (s === 'reise') reiseAnsicht(nr || null);
     else if (s === 'reisen') reisenAnsicht();
     else if (s === 'freigaben') freigabenAnsicht();
-    else if (s === 'konto') einstellungenAnsicht();
+    else if (s === 'konto') kontoAnsicht();
+    else if (s === 'konten') kontenAnsicht();
+    else if (s === 'mail') mailAnsicht();
     else listeAnsicht();
   } catch (err) {
     if (ZIEL === ziel) seite(h('div', { class: 'login' }, h('h1', { text: 'Fehler' }), h('p', { text: err.message })));
@@ -1019,6 +1176,14 @@ function besitzerMerken(token) {
     if (token && /^[A-Za-z0-9_-]{16,64}$/.test(token)) localStorage.setItem('besitzer', token);
     else localStorage.removeItem('besitzer');
   } catch { /* privat: ohne Besitzeransicht */ }
+}
+
+/* Angemeldetes Konto (Nickname, Rolle) für die Einstellungen der Website merken */
+function ichMerken(ich) {
+  try {
+    if (ich && ich.id) localStorage.setItem('ich', JSON.stringify({ id: ich.id, nick: ich.nick, rolle: ich.rolle }));
+    else localStorage.removeItem('ich');
+  } catch { /* privat */ }
 }
 
 /* Farbwerte älterer Fotos (für die Sortierung „Farbe“ im Kontaktbogen) still nachtragen */

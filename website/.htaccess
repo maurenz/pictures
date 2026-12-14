@@ -12,6 +12,12 @@
 
 Options -Indexes
 
+# Interne Daten (Konten, Mailzugang, Sicherungen) nie ausliefern – zusätzlich zur Schutzdatei in storage/
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule (^|/)storage(/|$) - [F,L]
+</IfModule>
+
 # Interne Dateien des automatischen Hochladens nicht ausliefern
 <FilesMatch "^\.ftp-deploy-sync-state\.json$">
   <IfModule mod_authz_core.c>

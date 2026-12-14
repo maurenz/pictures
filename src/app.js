@@ -1338,7 +1338,7 @@ function globusAnsichtBauen(alben, punkte) {
   let titelJetzt = '';
   const infoSetzen = s => {
     const routen = app.modus === 'routen';
-    const liste = s.alben || (routen ? app.reisen : mitOrt);
+    const liste = s.alben || (routen ? app.reisen : app.mitOrt || mitOrt);
     const titel = (s.land ? s.land.name : s.region) || '';
     const text = routen ? detailsReisen(liste) : details(liste, !s.land);
     if (titel !== titelJetzt) {
@@ -1614,6 +1614,107 @@ function modusKnopfBauen() {
 }
 
 /* Inhalt umschalten: Alben (wie bisher) oder Reisen mit Routen – in Globus, Zeitstrahl und Kacheln */
+/* ================================================================== */
+/* Personenfilter: Tipp auf Logo und Schriftzug                        */
+/* ================================================================== */
+
+function personenListe() { return Array.isArray(DATEN.personen) ? DATEN.personen : []; }
+
+/* Alben, Reisen und Globuspunkte aus den Daten bilden, nur die der gewählten Person (oder alle) */
+function datenFiltern() {
+  const id = app.person;
+  const roh = id ? { ...DATEN, alben: (DATEN.alben || []).filter(a => a.von === id), reisen: (DATEN.reisen || []).filter(r => r.von === id) } : DATEN;
+  ALBEN = datenVorbereiten(roh);
+  app.mitOrt = ALBEN.filter(a => a.hatOrt);
+  app.punkte = punkteBilden(ALBEN);
+  app.reisen = reisenVorbereiten(roh, ALBEN);
+  app.reisenNachNr = new Map(app.reisen.map(r => [r.nr, r]));
+  app.reisePunkte = reisePunkteBilden(app.reisen);
+}
+
+function personenMenueEinrichten() {
+  const marke = document.querySelector('.marke');
+  const wort = marke.querySelector('.wortmarke');
+  const standard = wort.innerHTML;
+  app.markeSetzen = () => {
+    const p = personenListe().find(x => x.id === app.person);
+    if (p) wort.replaceChildren(h('span', { class: `person${p.name.length > 22 ? ' lang' : ''}`, text: p.name }));
+    else wort.innerHTML = standard;
+    marke.setAttribute('aria-label', p ? `Fotos von ${p.name}, Person wählen` : 'Alle Fotos, Person wählen');
+  };
+  app.markeSetzen();
+  // nur mit mindestens zwei Personen gibt es etwas zu wählen; sonst bleibt das Logo ein Link zur Startseite
+  if (personenListe().length < 2) return;
+  marke.classList.add('waehlbar');
+  marke.setAttribute('aria-haspopup', 'listbox');
+  marke.setAttribute('aria-expanded', 'false');
+  marke.addEventListener('click', e => {
+    e.preventDefault();
+    if (app.personenMenue) personenMenueSchliessen(); else personenMenueZeigen(marke);
+  });
+}
+
+function personenMenueZeigen(marke) {
+  const eintrag = (id, name) => h('button', {
+    class: `personen-eintrag${(app.person || null) === id ? ' an' : ''}`, type: 'button', role: 'option', 'aria-selected': String((app.person || null) === id),
+    onclick: () => { personenMenueSchliessen(); personSetzen(id); },
+  }, h('span', { class: 'name', text: name }), h('span', { class: 'haken', 'aria-hidden': 'true' }));
+  const menue = h('div', { class: 'personen', role: 'listbox', 'aria-label': 'Fotos zeigen von' },
+    eintrag(null, 'Alle'),
+    ...personenListe().map(p => eintrag(p.id, p.name)));
+  const schleier = h('div', { class: 'personen-schleier', onclick: personenMenueSchliessen });
+  app.personenMenue = { menue, schleier, marke };
+  marke.setAttribute('aria-expanded', 'true');
+  const r = marke.getBoundingClientRect();
+  menue.style.top = `${Math.round(r.bottom + 8)}px`;
+  menue.style.left = `${Math.round(r.left)}px`;
+  document.body.append(schleier, menue);
+  const an = menue.querySelector('.an');
+  if (an) an.focus({ preventScroll: true });
+}
+
+function personenMenueSchliessen() {
+  const m = app.personenMenue;
+  if (!m) return;
+  app.personenMenue = null;
+  m.marke.setAttribute('aria-expanded', 'false');
+  m.menue.classList.add('raus');
+  m.schleier.remove();
+  setTimeout(() => m.menue.remove(), ruhig() ? 0 : 200);
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') personenMenueSchliessen(); });
+
+function personSetzen(id) {
+  if (id === (app.person || null)) return;
+  app.person = id;
+  if (id) speicher.schreib('person', String(id)); else speicher.weg('person');
+  app.markeSetzen();
+  datenFiltern();
+  // alle Ansichten mit den gefilterten Daten neu
+  blattSchliessen();
+  app.auswahl = null;
+  zeitstrahlFiltern(null);
+  app.zeitAlben = zeitstrahlBauen(ALBEN);
+  app.zeitRouten = zeitstrahlBauen(app.reisen);
+  const z = app.modus === 'routen' ? app.zeitRouten : app.zeitAlben;
+  app.zeitstrahl.replaceWith(z);
+  app.zeitstrahl = z;
+  if (z.offsetParent) zeitstrahlNeu(z);
+  if (app.globus) {
+    app.globus.punkteWechseln(app.modus === 'routen' ? app.reisePunkte : app.punkte);
+    app.globus.routenSetzen(app.modus === 'routen' ? app.reisen : null);
+    app.globus.zurWelt();
+    app.infoNeu();
+  }
+  if (app.bogen) {
+    const b = bogenBauen(bogenEintraege());
+    app.bogen.replaceWith(b);
+    app.bogen = b;
+    if (b.offsetParent) requestAnimationFrame(() => b.classList.add('laeuft'));
+  }
+  requestAnimationFrame(verlaufPruefen);
+}
+
 function modusSetzen(m) {
   const neu = m !== app.modus;
   app.modus = m;
@@ -1714,14 +1815,18 @@ function einstellungenBauen() {
   app.einstEl = el;
 
   if (app.besitzer) {
+    let ich = null;
+    try { ich = JSON.parse(speicher.lies('ich') || 'null'); } catch { /* ohne Namen */ }
     const abmelden = h('button', { class: 'einst-abmelden', type: 'button', text: 'Abmelden', onclick: async () => {
       abmelden.disabled = true;
       try { await verwaltung('abmelden'); } catch { /* Sitzung schon beendet */ }
       speicher.weg('besitzer');
+      speicher.weg('ich');
       location.reload();
     } });
-    el.append(h('p', { class: 'einst-status', text: 'Angemeldet' }),
+    el.append(h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }),
       gruppe('Verwaltung', zeile('Alben', '#/einstellungen/alben'), zeile('Routen', '#/einstellungen/reisen'), zeile('Freigaben', '#/einstellungen/freigaben')),
+      ich && ich.rolle === 'admin' ? gruppe('Admin', zeile('Konten und Einladungen', '#/einstellungen/konten'), zeile('E-Mail-Versand', '#/einstellungen/mail')) : null,
       gruppe('Persönlich', zeile('Konto', '#/einstellungen/konto'),
         h('div', { class: 'einst-zeile bald' }, h('span', { text: 'Benachrichtigungen' }), h('span', { class: 'bald-text', text: 'Demnächst' }))),
       info, gruppe('Darstellung', dunkel), abmelden);
@@ -1731,7 +1836,21 @@ function einstellungenBauen() {
   const email = h('input', { id: 'einst-mail', type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false' });
   const pw = h('input', { id: 'einst-pw', type: 'password', autocomplete: 'current-password' });
   const meldung = h('p', { class: 'einst-meldung', role: 'alert' });
-  const vergessenText = h('p', { class: 'einst-hinweis', hidden: true, text: 'Zurücksetzen per E-Mail kommt später. Bis dahin hilft die Anleitung im Abschnitt „Passwort vergessen“.' });
+  // Passwort vergessen: Link an die eingegebene Adresse
+  const vergessenText = h('p', { class: 'einst-hinweis', role: 'status' });
+  let vergessenLaeuft = false;
+  const vergessen = async () => {
+    if (vergessenLaeuft) return;
+    meldung.textContent = '';
+    if (!email.checkValidity() || !email.value) { meldung.textContent = 'Bitte zuerst die E-Mail-Adresse eingeben.'; email.focus(); return; }
+    vergessenLaeuft = true;
+    vergessenText.textContent = 'Wird gesendet …';
+    try {
+      await verwaltung('passwort_vergessen', { email: email.value });
+      vergessenText.textContent = `Falls es ein Konto für ${email.value} gibt, ist ein Link unterwegs. Er gilt eine Stunde. Bitte auch im Spam-Ordner nachsehen.`;
+    } catch (err) { vergessenText.textContent = ''; meldung.textContent = err.message; }
+    vergessenLaeuft = false;
+  };
   const los = h('button', { class: 'einst-anmelden', type: 'submit', text: 'Anmelden' });
   const form = h('form', { class: 'einst-form', onsubmit: async e => {
     e.preventDefault();
@@ -1740,6 +1859,7 @@ function einstellungenBauen() {
     try {
       const r = await verwaltung('anmelden', { email: email.value, passwort: pw.value });
       speicher.schreib('besitzer', r.besitzer);
+      if (r.ich) speicher.schreib('ich', JSON.stringify({ id: r.ich.id, nick: r.ich.nick, rolle: r.ich.rolle }));
       location.hash = '#/einstellungen';
       location.reload();
     } catch (err) {
@@ -1751,7 +1871,7 @@ function einstellungenBauen() {
     h('label', { for: 'einst-mail', text: 'E-Mail' }), email,
     h('label', { for: 'einst-pw', text: 'Passwort' }), pw,
     meldung, los,
-    h('button', { class: 'einst-vergessen', type: 'button', text: 'Passwort vergessen?', onclick: () => { vergessenText.hidden = !vergessenText.hidden; } }),
+    h('button', { class: 'einst-vergessen', type: 'button', text: 'Passwort vergessen?', onclick: vergessen }),
     vergessenText);
   el.append(gruppe('Anmelden', form), info, gruppe('Darstellung', dunkel));
   return el;
@@ -2437,6 +2557,8 @@ class AlbumAnsicht {
 }
 
 function albumOeffnen(nr, fotoNr) {
+  // Link auf ein Album einer anderen Person: Auswahl auf „Alle“ zurücksetzen
+  if (typeof nr !== 'object' && app.person && !ALBEN.some(x => x.nr === nr) && (DATEN.alben || []).some(x => x.nr === nr)) personSetzen(null);
   const a = typeof nr === 'object' ? nr : ALBEN.find(x => x.nr === nr);
   if (!a) { location.replace('#/'); return; }
   if (app.album && app.album.a === a) { if (fotoNr) app.album.geheZuPosition(fotoNr); return; }
@@ -2553,6 +2675,11 @@ const UNTERSEITEN = {
   reisen: { tiefe: 1, vw: 'reisen' },
   freigaben: { tiefe: 1, vw: 'freigaben' },
   konto: { tiefe: 1, vw: 'konto' },
+  konten: { tiefe: 1, vw: 'konten' },
+  mail: { tiefe: 1, vw: 'mail' },
+  // aus E-Mail bzw. Einladungslink, ohne Anmeldung
+  einladung: { tiefe: 1, vw: 'einladung', schluessel: true },
+  passwort: { tiefe: 1, vw: 'passwort', schluessel: true },
   ueber: { tiefe: 1, text: true },
   impressum: { tiefe: 1, text: true },
   datenschutz: { tiefe: 1, text: true },
@@ -2578,7 +2705,7 @@ function verwaltungLaden() {
 function unterseiteZeigen(key, nrText) {
   const def = UNTERSEITEN[key];
   if (!def) { location.replace('#/einstellungen'); return; }
-  const nr = nrText && nrText !== 'neu' ? Number(nrText) : null;
+  const nr = def.schluessel ? (nrText || '') : nrText && nrText !== 'neu' ? Number(nrText) : null;
   const kennung = `${key}/${nrText || ''}`;
   const alt = app.unterseite;
   if (alt && alt.kennung === kennung) return;
@@ -2598,6 +2725,7 @@ function unterseiteZeigen(key, nrText) {
       h('button', { class: 'icon-knopf', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = zurueckZu; } })),
     h('div', { class: 'unterseite-scroll' }, inhalt));
   Object.assign(el, { kennung, key, tiefe: def.tiefe, inhalt, hash: location.hash, editor: !!def.voll });
+  zurueckWischen(el, () => { location.hash = zurueckZu; });
   if (!alt || def.tiefe > alt.tiefe) {
     // tiefer: neue Seite schiebt sich von rechts über die bisherige
     el.classList.add('rein');
@@ -2617,6 +2745,53 @@ function unterseiteZeigen(key, nrText) {
     verwaltungLaden().then(V => { if (app.unterseite === el) V.zeigen(inhalt, { seite: def.vw, nr }); })
       .catch(err => { inhalt.replaceChildren(h('p', { class: 'unterseite-laedt', text: err.message })); });
   }
+}
+
+/* Von links nach rechts wischen: zurück (wie der Zurück-Pfeil). Die Seite folgt dem Finger;
+   weit genug oder schnell genug gewischt, schiebt sie sich hinaus, sonst federt sie zurück. */
+function zurueckWischen(el, zurueck) {
+  let start = null, dx = 0, aktiv = false;
+  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable]');
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || ausnahme(e.target)) { start = null; return; }
+    const t = e.touches[0];
+    start = { x: t.clientX, y: t.clientY, zeit: performance.now() };
+    dx = 0; aktiv = false;
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!start) return;
+    const t = e.touches[0];
+    const x = t.clientX - start.x, y = t.clientY - start.y;
+    if (!aktiv) {
+      if (Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) { start = null; return; } // senkrecht: normal scrollen
+      if (x < 12 || Math.abs(x) < Math.abs(y) * 1.5) return;
+      aktiv = true;
+      el.style.transition = 'none';
+    }
+    dx = Math.max(0, x);
+    el.style.transform = `translateX(${dx}px)`;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const ende = () => {
+    if (!start || !aktiv) { start = null; return; }
+    const tempo = dx / Math.max(1, performance.now() - start.zeit);
+    start = null; aktiv = false;
+    if (dx > el.clientWidth * 0.33 || (tempo > 0.5 && dx > 40)) {
+      // ab der aktuellen Position hinausschieben
+      el.style.setProperty('--ab', `${dx}px`);
+      el.style.transform = '';
+      el.style.transition = '';
+      zurueck();
+      // vom Verlassen-Schutz abgelehnt: zurückfedern
+      setTimeout(() => { if (app.unterseite === el) el.style.removeProperty('--ab'); }, 50);
+    } else {
+      el.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)';
+      el.style.transform = '';
+      setTimeout(() => { el.style.transition = ''; }, 320);
+    }
+  };
+  el.addEventListener('touchend', ende);
+  el.addEventListener('touchcancel', ende);
 }
 
 function unterseiteSchliessen() {
@@ -2652,6 +2827,7 @@ async function route() {
     return;
   }
   // #/reise/<nr>/<k>: alle Fotos der Reise als ein Album, darunter bleibt die Reise offen
+  if (a === 'reise' && b && app.person && !app.reisenNachNr.has(Number(b))) personSetzen(null);
   if (a === 'reise' && b && c) {
     unterseiteSchliessen();
     if (!app.letzteUebersicht.startsWith('#/reise')) app.reiseZurueck = app.letzteUebersicht;
@@ -2731,15 +2907,15 @@ async function start() {
   const ziel = location.hash.replace(/^#\/?/, '').split('/')[0];
   if (!['album', 'vorschau', 'reise', 'einstellungen', 'ueber', 'impressum', 'datenschutz'].includes(ziel) && location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');
   DATEN = (await datenLaden()) || DATEN;
-  ALBEN = datenVorbereiten(DATEN);
-  app.punkte = punkteBilden(ALBEN);
-  app.reisen = reisenVorbereiten(DATEN, ALBEN);
-  app.reisenNachNr = new Map(app.reisen.map(r => [r.nr, r]));
-  app.reisePunkte = reisePunkteBilden(app.reisen);
+  // gemerkte Person nur, wenn es sie (noch) gibt
+  const gemerkt = Number(speicher.lies('person'));
+  app.person = personenListe().some(p => p.id === gemerkt) ? gemerkt : null;
+  datenFiltern();
   app.modus = 'alben';
   document.body.dataset.titel = document.title;
 
   const kopf = document.querySelector('.kopf');
+  personenMenueEinrichten();
   const haupt = document.querySelector('#haupt');
   document.querySelector('.leiste .plus').addEventListener('click', plusTippen);
   document.documentElement.classList.toggle('angemeldet', !!app.besitzer);

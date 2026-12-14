@@ -20,7 +20,8 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
    (+ `verwaltung.css`, alle Regeln unter `.vw` eingegrenzt) → `assets/verwaltung.*`, wird von der Website erst beim
    Öffnen einer Verwaltungsseite nachgeladen (`verwaltungLaden`, `window.Verwaltung.zeigen(ziel, {seite, nr})`,
    `verlassen()` sichert/fragt bei ungespeicherten Änderungen). Unterseiten (`UNTERSEITEN` in `app.js`):
-   alben, reisen (heißt „Routen“), freigaben, konto, ueber, impressum, datenschutz (Tiefe 1), album/<nr|neu>,
+   alben, reisen (heißt „Routen“), freigaben, konto, konten + mail (nur Admin), einladung/<schlüssel> + passwort/<schlüssel>
+   (ohne Anmeldung, `schluessel: true`), ueber, impressum, datenschutz (Tiefe 1), album/<nr|neu>,
    reise/<nr|neu> (Tiefe 2, ohne Leiste). Tiefer = von rechts herein, zurück = nach rechts hinaus. `/admin/` leitet
    nur noch auf `#/einstellungen/alben` weiter; eine eigene Verwaltungsseite gibt es nicht mehr. Daten liegen in `storage/db.json`
    (Dateisperre `flock`, atomares Schreiben, 14 Tagessicherungen in `storage/backup/`). Jede Änderung exportiert
@@ -68,13 +69,24 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 
 ## Sicherheit (Stand und offene Punkte)
 
-- Login: ein Passwort (Argon2id), Einrichtung nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
+- Konten (`website/admin/konten.php`): `db.nutzer[]` mit id, email, nick, passwort (Argon2id), rolle (`admin`|`nutzer`),
+  besitzerToken. Alben, Reisen, Freigaben tragen `nutzer` (Besitzer). `album_finden()` und `darf()` prüfen Rechte;
+  der Admin darf alles. Sitzung: `$_SESSION['nutzer']`, `ich()`. Einladungen und „Passwort vergessen“ als
+  Einmal-Schlüssel (nur SHA-256 gespeichert; 14 Tage bzw. 60 Minuten). Umstellung: `db_migrieren()` legt das alte
+  Passwort als `altPasswort` ab; erste Anmeldung damit = privates Konto (übernimmt alle Inhalte), zweite = Admin.
+  Keine Adressen im Code (Repository ist öffentlich). Mailversand: eigener SMTP-Client (`smtp_senden`, Port 465
+  TLS oder 587 STARTTLS Pflicht, Zertifikat wird geprüft), Zugang in `storage/mail.json` (0600).
+- Export: Alben und Reisen tragen `von` (Konto-id), `personen` [{id, name}] nur mit Nickname. Besitzeransicht je
+  Konto `data/f/<besitzerToken>.json` (öffentlich + eigene, Admin: alles). Personenfilter am Logo: `personSetzen()`,
+  `datenFiltern()` in `app.js` bauen Zeitstrahl, Globuspunkte, Routen und Kacheln neu; Wahl in localStorage `person`.
+- Einstellungs-Unterseiten: Wischen von links nach rechts = zurück (`zurueckWischen`, Ausnahmen: Eingabefelder,
+  Karten, Fotoraster).
+- Login: E-Mail + Passwort je Konto, Einrichtung (ohne Konten) nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
   Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, Sperre nach 5 Fehlversuchen für 15 Minuten.
 - Kopfzeilen und CSP in `website/.htaccess`. Keine externen Quellen auf der öffentlichen Seite (Schrift lokal).
-- **Offen:** `storage/.htaccess` (alles sperren) und `media/.htaccess` (kein PHP ausführen) liegen nur auf dem
-  Server aus dem ersten manuellen Upload. Wird `storage/` neu angelegt, fehlt der Schutz → `db.json` wäre abrufbar.
-  Empfehlung: Sperrregel für `storage/` zusätzlich in die Haupt-`.htaccess` und fehlende Schutzdateien per PHP
-  anlegen. Weitere Ideen: zweiter Faktor (TOTP) für die Verwaltung, HSTS.
+- `storage/` ist doppelt gesperrt: Regel in der Haupt-`.htaccess` und `storage/.htaccess` (wird von
+  `speicher_schuetzen()` angelegt, falls sie fehlt). **Offen:** `media/.htaccess` (kein PHP ausführen) liegt nur auf
+  dem Server. Weitere Ideen: zweiter Faktor (TOTP) für die Verwaltung, HSTS.
 - TLS-Zertifikatsprüfung beim Hochladen niemals abschalten. Secrets: `FTP_SERVER` (Hostname, z. B.
   `a2eeb.netcup.net`), `FTP_BENUTZER`, `FTP_PASSWORT`, `FTP_ORDNER` (`./`). Nie Zugangsdaten ins Repository.
 

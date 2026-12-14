@@ -65,6 +65,30 @@ img { display: block; }
 .marke-zeichen path { fill: none; stroke: currentColor; stroke-width: 11; stroke-linecap: round; }
 .marke-zeichen circle { fill: var(--orange); }
 .wortmarke { display: flex; flex-direction: column; font-size: 18px; font-weight: 400; line-height: 1.1; letter-spacing: .01em; white-space: nowrap; }
+/* gewählte Person statt Schriftzug: höchstens zwei Zeilen, lange Wörter sauber getrennt */
+.marke.waehlbar { flex: 0 1 auto; }
+.wortmarke:has(.person) { min-width: 0; }
+.wortmarke .person.lang { font-size: .84em; }
+.wortmarke .person { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 320px; line-height: 1.12; padding-bottom: .06em; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+.marke.waehlbar { cursor: pointer; }
+.marke.waehlbar::after { content: ''; flex: none; width: 6px; height: 6px; margin: 0 0 3px -2px; border: solid currentColor; border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); opacity: .55; }
+.personen-schleier { position: fixed; inset: 0; z-index: 44; }
+.personen {
+  position: fixed; z-index: 45; top: calc(env(safe-area-inset-top) + 66px); left: var(--rand);
+  width: max-content; min-width: 200px; max-width: calc(100vw - 2 * var(--rand)); max-height: 60vh; overflow-y: auto;
+  padding: 6px; border-radius: 14px; background: var(--weiss); box-shadow: 0 10px 30px rgba(0, 0, 0, .14);
+  transform-origin: 20px 0; animation: personen-rein .22s var(--aus) both;
+}
+.personen.raus { animation: personen-raus .18s ease both; pointer-events: none; }
+@keyframes personen-rein { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes personen-raus { to { opacity: 0; transform: translateY(-4px); } }
+.personen-eintrag { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 9px; text-align: left; font-size: 16px; line-height: 1.25; }
+.personen-eintrag .name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.personen-eintrag .haken { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); opacity: 0; }
+.personen-eintrag.an .haken { opacity: 1; }
+.personen-eintrag:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+@media (hover: hover) { .personen-eintrag:hover { background: rgba(0, 0, 0, .04); } }
+@media (prefers-reduced-motion: reduce) { .personen, .personen.raus { animation: none; } }
 
 
 main#haupt { flex: 1 0 auto; padding-bottom: var(--leiste); }
@@ -465,7 +489,7 @@ html.reise-offen { overflow: hidden; }
 @keyframes blende { from { opacity: 0; } to { opacity: 1; } }
 @keyframes blende-raus { from { opacity: 1; } to { opacity: 0; } }
 @keyframes von-rechts { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes nach-rechts { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes nach-rechts { from { transform: translateX(var(--ab, 0px)); } to { transform: translateX(100%); } }
 @keyframes wipp { 0% { transform: none; } 35% { transform: translateX(18px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } 100% { transform: none; } }
 @keyframes blatt-raus { from { transform: none; } to { transform: translateY(100%); } }
 @keyframes blatt { from { transform: translateY(100%); } to { transform: none; } }
