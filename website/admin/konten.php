@@ -308,17 +308,34 @@ function smtp_senden(array $m, string $an, string $betreff, string $text): void
         $verfahren = preg_match('/^250[ -]AUTH[ =](.*)$/mi', $ehlo, $t) ? strtoupper($t[1]) : '';
         $benutzer = (string) $m['benutzer'];
         $passwort = (string) $m['passwort'];
-        try {
-            if (str_contains($verfahren, 'PLAIN') || !str_contains($verfahren, 'LOGIN')) {
-                $befehl('AUTH PLAIN ' . base64_encode("\0" . $benutzer . "\0" . $passwort), [235]);
-            } else {
-                $befehl('AUTH LOGIN', [334]);
-                $befehl(base64_encode($benutzer), [334]);
-                $befehl(base64_encode($passwort), [235]);
+        // nacheinander PLAIN, LOGIN, CRAM-MD5 versuchen (manche Server lehnen einzelne Verfahren ab)
+        $versuche = [];
+        $angemeldet = false;
+        foreach (['PLAIN', 'LOGIN', 'CRAM-MD5'] as $art) {
+            if ($verfahren !== '' && !preg_match('/(^|\s)' . preg_quote($art, '/') . '(\s|$)/', $verfahren)) {
+                continue;
             }
-        } catch (RuntimeException $e) {
-            throw new RuntimeException('Anmeldung am Mailserver abgelehnt für „' . $benutzer . '“ (' . ($verfahren !== '' ? 'Verfahren ' . trim($verfahren) : 'ohne AUTH-Angabe')
-                . ', Passwort ' . mb_strlen($passwort) . ' Zeichen). Antwort: ' . preg_replace('/^Mailserver: /', '', $e->getMessage()));
+            try {
+                if ($art === 'PLAIN') {
+                    $befehl('AUTH PLAIN ' . base64_encode("\0" . $benutzer . "\0" . $passwort), [235]);
+                } elseif ($art === 'LOGIN') {
+                    $befehl('AUTH LOGIN', [334]);
+                    $befehl(base64_encode($benutzer), [334]);
+                    $befehl(base64_encode($passwort), [235]);
+                } else {
+                    $antwort = $befehl('AUTH CRAM-MD5', [334]);
+                    $frage = base64_decode(trim(substr($antwort, 4)));
+                    $befehl(base64_encode($benutzer . ' ' . hash_hmac('md5', $frage, $passwort)), [235]);
+                }
+                $angemeldet = true;
+                break;
+            } catch (RuntimeException $e) {
+                $versuche[] = $art . ': ' . preg_replace('/^Mailserver: /', '', $e->getMessage());
+            }
+        }
+        if (!$angemeldet) {
+            throw new RuntimeException('Anmeldung am Mailserver abgelehnt für „' . $benutzer . '“ (Passwort ' . mb_strlen($passwort) . ' Zeichen'
+                . (preg_match('/[^\x21-\x7E]/', $passwort) ? ', enthält Leer-, Sonderzeichen außerhalb ASCII oder Umlaute' : '') . '). ' . implode(' | ', $versuche));
         }
         $von = (string) $m['absender'];
         $befehl("MAIL FROM:<$von>", [250]);
