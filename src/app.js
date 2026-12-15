@@ -1639,6 +1639,8 @@ function personenMenueEinrichten() {
   app.markeSetzen = () => {
     const p = personenListe().find(x => x.id === app.person);
     if (p) wort.replaceChildren(h('span', { class: `person${p.name.length > 22 ? ' lang' : ''}`, text: p.name }));
+    // mit Auswahl (mindestens zwei Personen) steht dort „Alle“, sonst der Schriftzug
+    else if (personenListe().length >= 2) wort.replaceChildren(h('span', { class: 'person', text: 'Alle' }));
     else wort.innerHTML = standard;
     marke.setAttribute('aria-label', p ? `Fotos von ${p.name}, Person wählen` : 'Alle Fotos, Person wählen');
   };
@@ -1810,7 +1812,7 @@ function einstellungenBauen() {
     schalter.classList.add('wipp');
   });
   const dunkel = h('div', { class: 'einst-zeile' }, h('span', { id: 'einst-dunkel', text: 'Dunkles Design' }), schalter);
-  const info = gruppe('Info', zeile('Über mich', '#/einstellungen/ueber'), zeile('Impressum', '#/einstellungen/impressum'), zeile('Datenschutz', '#/einstellungen/datenschutz'));
+  const info = gruppe('Info', zeile('Über die App', '#/einstellungen/ueber'), zeile('Impressum', '#/einstellungen/impressum'), zeile('Datenschutz', '#/einstellungen/datenschutz'));
   const el = h('div', { class: 'einst' }, h('h1', { text: 'Einstellungen' }));
   app.einstEl = el;
 
@@ -2072,12 +2074,19 @@ function reiseZeigen(nr) {
     // aktive Marke nach vorn
     if (marken[i]) marken[i].parentNode.append(marken[i]);
   };
+  // aktiv ist die am weitesten links liegende Kachel, die ganz zu sehen ist; ist keine ganz sichtbar,
+  // die mit dem größten sichtbaren Anteil. Am Ende des Streifens: letzter Stopp.
   const pruefen = () => {
-    const x = streifen.scrollLeft + 28;
-    let i = 0;
-    gruppen.forEach((g, k) => { if (g.offsetLeft - streifen.offsetLeft <= x) i = k; });
-    // ganz am Ende: letzter Stopp
-    if (streifen.scrollLeft + streifen.clientWidth >= streifen.scrollWidth - 4) i = gruppen.length - 1;
+    const b = streifen.getBoundingClientRect();
+    let i = -1, best = -1, bestBreite = -1;
+    gruppen.forEach((g, k) => {
+      const r = g.getBoundingClientRect();
+      if (i < 0 && r.left >= b.left - 1 && r.right <= b.right + 1) i = k;
+      const sicht = Math.min(r.right, b.right) - Math.max(r.left, b.left);
+      if (sicht > bestBreite) { bestBreite = sicht; best = k; }
+    });
+    if (i < 0) i = Math.max(0, best);
+    if (streifen.scrollLeft > 0 && streifen.scrollLeft + streifen.clientWidth >= streifen.scrollWidth - 4) i = gruppen.length - 1;
     setzen(i);
   };
   let geplantesBild = 0;
@@ -2651,14 +2660,22 @@ function albumEntfernen() {
 /* ================================================================== */
 
 const TEXTSEITEN = {
-  ueber: 'Über mich',
+  ueber: 'Über die App',
   impressum: 'Impressum',
   datenschutz: 'Datenschutz',
 };
 
+const UEBER_TEXT = `Diese App ist ein privates Fotoalbum für Familie und enge Freunde. Hier sammeln wir unsere Reisen und Fotos – auf dem Globus, im Zeitstrahl und als Kacheln.
+
+Sie ist „vibecoded“: Entstanden ist sie im Gespräch mit einer KI, Idee für Idee. Gestaltung und Funktionen wachsen nach und nach weiter.
+
+Die Fotos liegen auf einem eigenen Webspace in Deutschland. Die Albumdaten werden täglich automatisch gesichert, die Sicherungen der letzten 14 Tage bleiben erhalten. Es gibt keine Werbung und kein Tracking, und Suchmaschinen sind ausgeschlossen.
+
+Zugang zum Hochladen gibt es nur per Einladung.`;
+
 function textInhalt(key) {
   const s = DATEN.seiten || {};
-  const innen = h('div', { class: 'textseite-innen' }, h('h1', { text: TEXTSEITEN[key] }), h('div', { class: 'text', text: s[key] || '' }));
+  const innen = h('div', { class: 'textseite-innen' }, h('h1', { text: TEXTSEITEN[key] }), h('div', { class: 'text', text: key === 'ueber' ? UEBER_TEXT : s[key] || '' }));
   if (key === 'ueber' && s.kontakt) {
     innen.append(h('p', { class: 'text', style: { marginTop: '28px' } }, 'Kontakt: ', h('a', { href: `mailto:${s.kontakt}`, text: s.kontakt })));
   }
