@@ -254,9 +254,14 @@ if ($aktion === 'passwort_vergessen' && $methode === 'POST') {
             $db['resets'][] = ['nutzer' => (int) $n['id'], 'hash' => schluessel_hash($token), 'bis' => time() + RESET_MINUTEN * 60];
         });
         $link = basis_url() . '#/einstellungen/passwort/' . $token;
-        mail_senden((string) $n['email'], 'Neues Passwort festlegen',
-            "Hallo " . nutzer_name($n) . ",\n\nüber diesen Link legst du ein neues Passwort fest:\n\n$link\n\n"
-            . "Der Link gilt eine Stunde und nur einmal. Wenn du kein neues Passwort angefordert hast, kannst du diese Nachricht ignorieren.\n");
+        $seite = trim((string) (mail_lesen()['name'] ?? '')) ?: 'Fotos';
+        mail_senden((string) $n['email'], "Neues Passwort für $seite",
+            "Hallo " . nutzer_name($n) . ",\n\n"
+            . "für dein Konto bei $seite wurde ein neues Passwort angefordert. Über diesen Link legst du es fest:\n\n"
+            . "$link\n\n"
+            . "Der Link gilt eine Stunde und lässt sich nur einmal verwenden. Danach bist du direkt angemeldet.\n\n"
+            . "Wenn du kein neues Passwort angefordert hast, kannst du diese Nachricht ignorieren. Dein bisheriges Passwort bleibt dann gültig.\n\n"
+            . "Viele Grüße\n$seite\n");
     }
     // immer dieselbe Antwort: verrät nicht, ob es das Konto gibt
     antwort(['ok' => true]);
