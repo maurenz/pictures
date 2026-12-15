@@ -832,7 +832,7 @@ async function mailAnsicht() {
   port.value = String(m.port || 465);
   const benutzer = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: m.benutzer });
   // kein Autofill: sonst trägt der Browser leicht das Passwort dieser Website statt des Postfachs ein
-  const pw = h('input', { type: 'password', name: 'smtp-pw', autocomplete: 'off', 'data-1p-ignore': 'true', 'data-lpignore': 'true', autocapitalize: 'off', spellcheck: 'false', placeholder: m.passwortGesetzt ? 'gespeichert – leer lassen zum Behalten' : '' });
+  const pw = h('input', { type: 'password', name: 'smtp-pw', autocomplete: 'off', 'data-1p-ignore': 'true', 'data-lpignore': 'true', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: m.passwortGesetzt ? 'gespeichert – leer lassen zum Behalten' : '' });
   const zeigenKnopf = h('label', { class: 'pw-zeigen' }, h('input', { type: 'checkbox', onchange: e => { pw.type = e.target.checked ? 'text' : 'password'; } }), ' Passwort anzeigen');
   const absender = h('input', { type: 'email', autocapitalize: 'off', value: m.absender });
   const name = h('input', { type: 'text', value: m.name || 'Franzi & Mauritz' });
