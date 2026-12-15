@@ -1824,12 +1824,12 @@ function einstellungenBauen() {
       speicher.weg('ich');
       location.reload();
     } });
-    el.append(h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }),
+    el.append(...[h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }),
       gruppe('Verwaltung', zeile('Alben', '#/einstellungen/alben'), zeile('Routen', '#/einstellungen/reisen'), zeile('Freigaben', '#/einstellungen/freigaben')),
       ich && ich.rolle === 'admin' ? gruppe('Admin', zeile('Konten und Einladungen', '#/einstellungen/konten'), zeile('E-Mail-Versand', '#/einstellungen/mail')) : null,
       gruppe('Persönlich', zeile('Konto', '#/einstellungen/konto'),
         h('div', { class: 'einst-zeile bald' }, h('span', { text: 'Benachrichtigungen' }), h('span', { class: 'bald-text', text: 'Demnächst' }))),
-      info, gruppe('Darstellung', dunkel), abmelden);
+      info, gruppe('Darstellung', dunkel), abmelden].filter(Boolean)); // ohne Admin-Gruppe: kein „null“
     return el;
   }
 
@@ -2936,6 +2936,14 @@ async function start() {
   if (speicher.lies('modus') === 'routen') modusSetzen('routen');
   DESKTOP.addEventListener('change', () => ansichtSetzen(app.ansicht === 'zeit' && DESKTOP.matches ? 'globus' : (app.ansicht || 'globus')));
   addEventListener('hashchange', route);
+  // Web-App kommt aus dem Hintergrund zurück: neue Inhalte (z. B. von anderen Personen) nachladen
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || app.unterseite || app.album || app.aktion) return;
+    try {
+      const neu = await datenLaden();
+      if (neu && neu.erzeugt && neu.erzeugt !== DATEN.erzeugt) location.reload();
+    } catch { /* später erneut */ }
+  });
   await route();
 }
 
