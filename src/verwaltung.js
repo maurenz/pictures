@@ -16,7 +16,75 @@ const ICON = {
   stern: `<svg width="18" height="18" viewBox="0 0 24 24" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/></svg>`,
   griff: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>`,
   zu: `<svg width="16" height="16" viewBox="0 0 24 24" ${S}><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>`,
+  muell: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M4 7h16"/><path d="M9.5 7V4.8h5V7"/><path d="M6.5 7l.9 12.2h9.2L17.5 7"/><path d="M10.3 10.5v5.5M13.7 10.5v5.5"/></svg>`,
 };
+
+/* ---------- Zeile nach links wischen: Aktion dahinter (Löschen) ---------- */
+
+let WISCH_ZU = null;
+document.addEventListener('touchstart', e => {
+  if (WISCH_ZU && !(e.target instanceof Element && e.target.closest('.wisch.offen'))) WISCH_ZU();
+}, { passive: true });
+
+/* knopf: Element hinter der Zeile; gesperrt: Zeile lässt sich nur ein Stück ziehen und federt zurück */
+function wischZeile(zeile, knopf, gesperrt = false) {
+  const wrap = h('div', { class: 'wisch' }, knopf, zeile);
+  const BREITE = 92;
+  let start = null, dx = 0, offen = false, aktiv = false, gewischt = false;
+  const setzen = (x, weich) => {
+    zeile.style.transition = weich ? 'transform .34s cubic-bezier(.2, .9, .25, 1.15)' : 'none';
+    zeile.style.transform = x ? `translateX(${x}px)` : '';
+  };
+  const zu = () => { offen = false; wrap.classList.remove('offen'); setzen(0, true); if (WISCH_ZU === zu) WISCH_ZU = null; };
+  wrap.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { start = null; return; }
+    start = { x: e.touches[0].clientX, y: e.touches[0].clientY, basis: offen ? -BREITE : 0 };
+    aktiv = false;
+  }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    if (!start) return;
+    const x = e.touches[0].clientX - start.x, y = e.touches[0].clientY - start.y;
+    if (!aktiv) {
+      if (Math.abs(y) > 8 && Math.abs(y) > Math.abs(x)) { start = null; return; } // senkrecht: scrollen
+      if (Math.abs(x) < 8) return;
+      if (!offen && x > 0) { start = null; return; } // nach rechts: Zurück-Geste der Seite
+      aktiv = true;
+      if (WISCH_ZU && WISCH_ZU !== zu) WISCH_ZU();
+    }
+    let ziel = start.basis + x;
+    if (gesperrt) ziel = Math.max(-40, Math.min(0, ziel * 0.35));
+    else ziel = Math.min(0, ziel < -BREITE ? -BREITE + (ziel + BREITE) * 0.25 : ziel);
+    dx = ziel;
+    setzen(ziel, false);
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+  }, { passive: false });
+  const ende = () => {
+    if (!start) return;
+    const war = aktiv;
+    start = null; aktiv = false;
+    if (!war) return;
+    gewischt = true;
+    setTimeout(() => { gewischt = false; }, 350);
+    if (!gesperrt && dx < -BREITE / 2) { offen = true; wrap.classList.add('offen'); setzen(-BREITE, true); WISCH_ZU = zu; }
+    else zu();
+  };
+  wrap.addEventListener('touchend', ende);
+  wrap.addEventListener('touchcancel', ende);
+  // Antippen nach dem Wischen oder bei offener Zeile: nur schließen
+  zeile.addEventListener('click', e => { if (offen || gewischt) { e.preventDefault(); e.stopPropagation(); if (offen) zu(); } }, true);
+  return wrap;
+}
+
+/* Zeile einklappen und entfernen */
+function zeileEntfernen(wrap) {
+  wrap.style.height = `${wrap.offsetHeight}px`;
+  wrap.getBoundingClientRect();
+  wrap.classList.add('weg');
+  setTimeout(() => wrap.remove(), 320);
+}
+
+const loeschKnopf = (label, aktion) => h('button', { type: 'button', class: 'wisch-knopf', 'aria-label': label, onclick: aktion }, h('span', { icon: 'muell' }), h('span', { text: 'Löschen' }));
 
 /* ---------- Hilfen ---------- */
 
@@ -279,16 +347,27 @@ async function listeAnsicht() {
   const liste = h('div', { class: 'liste' });
   if (!alben.length) liste.append(h('p', { class: 'vw-leer', text: 'Noch keine Alben. Lege das erste an.' }));
   for (const a of alben) {
-    liste.append(h('a', { class: 'zeile', href: `#/einstellungen/album/${a.nr}` },
+    // Admin: nur ansehen (Vorschau), nicht bearbeiten
+    const zeile = h('a', { class: 'zeile', href: istAdmin() ? `#/vorschau/${a.nr}` : `#/einstellungen/album/${a.nr}` },
       h('span', { class: 'nr zahl', text: nummerText(a.nr) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: a.titel }),
         h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
-      h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) })));
+      h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) }));
+    if (istAdmin()) { liste.append(zeile); continue; }
+    const w = wischZeile(zeile, loeschKnopf(`Album „${a.titel}“ löschen`, async () => {
+      try {
+        await api('album_loeschen', { daten: { nr: a.nr } });
+        STAND.alben = STAND.alben.filter(x => x.nr !== a.nr);
+        zeileEntfernen(w);
+        meldung('Album gelöscht.');
+      } catch (err) { meldung(err.message, 'fehler'); }
+    }));
+    liste.append(w);
   }
   seite(
     h('header', { class: 'vw-kopf' },
-      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Alben' }), h('a', { class: 'knopf', href: '#/einstellungen/album/neu', text: '+ Neues Album' }))),
+      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Alben' }), istAdmin() ? null : h('a', { class: 'knopf', href: '#/einstellungen/album/neu', text: '+ Neues Album' }))),
     liste,
     navigation('alben'));
 }
@@ -775,15 +854,26 @@ async function kontenAnsicht() {
   let d;
   try { d = await api('konten'); } catch (err) { seite(h('div', { class: 'login' }, h('p', { text: err.message }))); return; }
   const linkBox = h('div', { class: 'einladung-neu', hidden: true });
+  const nickVorgabe = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', placeholder: 'optional' });
   const erstellen = async () => {
     try {
-      const r = await api('einladung_erstellen', { daten: {} });
+      const r = await api('einladung_erstellen', { daten: { nick: nickVorgabe.value } });
+      nickVorgabe.value = '';
       const feldLink = h('input', { type: 'text', readonly: true, value: r.link, onfocus: e => e.target.select() });
+      // Kopieren: kurz orange „Kopiert“ (wie bei den Freigaben)
+      const knopfK = h('button', { type: 'button', class: 'f-kopieren', text: 'Link kopieren' });
+      knopfK.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(r.link); } catch { window.prompt('Link kopieren:', r.link); return; }
+        knopfK.textContent = 'Kopiert';
+        knopfK.classList.add('kopiert');
+        clearTimeout(knopfK._t);
+        knopfK._t = setTimeout(() => { knopfK.textContent = 'Link kopieren'; knopfK.classList.remove('kopiert'); }, 1500);
+      });
       linkBox.replaceChildren(
-        feld('Einladungslink', feldLink),
+        feld(r.nick ? `Einladungslink für ${r.nick}` : 'Einladungslink', feldLink),
         h('p', { class: 'hinweis', text: `Einmal verwendbar, ${r.tage} Tage gültig. Der Link wird nur jetzt angezeigt – schicke ihn direkt weiter.` }),
         h('div', { class: 'knopfreihe' },
-          knopf('Link kopieren', () => kopieren(r.link)),
+          knopfK,
           navigator.share ? knopf('Teilen …', () => navigator.share({ title: 'Einladung', text: 'Hier kannst du dein Konto anlegen:', url: r.link }).catch(() => {}), 'knopf fertig') : null));
       linkBox.hidden = false;
       offen.replaceChildren(...offeneListe((await api('konten')).einladungen));
@@ -791,31 +881,45 @@ async function kontenAnsicht() {
   };
   const offeneListe = liste => (liste.length ? liste.map(e => h('div', { class: 'zeile konto-zeile' },
     h('span', { class: 'nr', text: '–' }),
-    h('span', { class: 'mitte' }, h('span', { class: 'titel', text: 'Offene Einladung' }), h('span', { class: 'unter', text: `erstellt ${datumKurzText(e.erstellt)} · gültig bis ${datumKurzText(e.bis)}` })),
+    h('span', { class: 'mitte' }, h('span', { class: 'titel', text: e.nick ? `Einladung für ${e.nick}` : 'Offene Einladung' }), h('span', { class: 'unter', text: `erstellt ${datumKurzText(e.erstellt)} · gültig bis ${datumKurzText(e.bis)}` })),
     h('button', { type: 'button', class: 'link', text: 'Zurückziehen', onclick: async () => {
       if (!confirm('Einladung zurückziehen? Der Link funktioniert danach nicht mehr.')) return;
       try { await api('einladung_loeschen', { daten: { id: e.id } }); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
     } }))) : [h('p', { class: 'hinweis', text: 'Keine offenen Einladungen.' })]);
   const offen = h('div', { class: 'konten-liste' }, ...offeneListe(d.einladungen));
-  const konten = h('div', { class: 'konten-liste' }, ...d.konten.map(k => h('div', { class: 'zeile konto-zeile' },
-    h('span', { class: 'nr zahl', text: pad(k.id, 2) }),
-    h('span', { class: 'mitte' },
-      h('span', { class: 'titel', text: k.nick }),
-      h('span', { class: 'unter', text: [k.email, k.rolle === 'admin' ? 'Admin' : null, `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}`, `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}`].filter(Boolean).join(' · ') })),
-    k.id !== STAND.ich.id && !k.alben && !k.reisen ? h('button', { type: 'button', class: 'link', text: 'Löschen', onclick: async () => {
-      if (!confirm(`Konto „${k.nick}“ löschen?`)) return;
-      try { await api('konto_loeschen', { daten: { id: k.id } }); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
-    } }) : h('span'))));
+
+  const kontoZeile = k => {
+    const admin = k.rolle === 'admin';
+    const unter = k.geloescht
+      ? `Gelöscht · endgültig entfernt am ${datumKurzText(k.endgueltig)}`
+      : [k.email, admin ? 'Admin' : null, `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}`, `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}`].filter(Boolean).join(' · ');
+    const zeile = h('div', { class: `zeile konto-zeile${k.geloescht ? ' geloescht' : ''}` },
+      h('span', { class: 'nr zahl', text: pad(k.id, 2) }),
+      h('span', { class: 'mitte' }, h('span', { class: 'titel', text: k.nick }), h('span', { class: 'unter', text: unter })),
+      k.geloescht ? h('button', { type: 'button', class: 'link', text: 'Wiederherstellen', onclick: async () => {
+        try { await api('konto_wiederherstellen', { daten: { id: k.id } }); meldung(`${k.nick} ist wiederhergestellt.`); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
+      } }) : h('span'));
+    if (k.geloescht) return zeile;
+    // nach links wischen: Löschen; das Admin-Konto federt nur zurück
+    return wischZeile(zeile, admin ? h('span', { class: 'wisch-knopf aus', 'aria-hidden': 'true' }) : loeschKnopf(`Konto „${k.nick}“ löschen`, async () => {
+      const was = [k.alben ? `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}` : '', k.reisen ? `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}` : ''].filter(Boolean).join(' und ');
+      if (!confirm(`Konto „${k.nick}“ löschen?\n\nAnmelden ist sofort nicht mehr möglich${was ? `, ${was} sind ab sofort unsichtbar` : ''}. Nach 7 Tagen wird alles endgültig entfernt – bis dahin kannst du es wiederherstellen.`)) return;
+      try { await api('konto_loeschen', { daten: { id: k.id } }); meldung(`${k.nick} ist gelöscht.`); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
+    }), admin);
+  };
+  const konten = h('div', { class: 'konten-liste' }, ...d.konten.map(kontoZeile));
   seite(
     h('header', { class: 'vw-kopf' }, h('h1', { text: 'Konten' })),
     h('div', { class: 'formular' },
       h('h2', { class: 'label', text: 'Einladen' }),
-      h('p', { class: 'hinweis', text: 'Wer den Link öffnet, legt selbst Nickname, E-Mail und Passwort fest.' }),
+      h('p', { class: 'hinweis', text: 'Wer den Link öffnet, legt selbst E-Mail und Passwort fest. Den Nickname kannst du hier schon vorgeben.' }),
+      feld('Nickname', nickVorgabe),
       knopf('Einladungslink erstellen', erstellen),
       linkBox,
       h('h2', { class: 'label abstand', text: 'Offene Einladungen' }),
       offen,
       h('h2', { class: 'label abstand', text: 'Konten' }),
+      h('p', { class: 'hinweis', text: 'Zum Löschen ein Konto nach links wischen. Gelöschte Konten bleiben 7 Tage wiederherstellbar.' }),
       konten,
       d.mail && d.mail.host ? null : h('p', { class: 'hinweis', text: 'Hinweis: Solange der E-Mail-Versand nicht eingerichtet ist, funktioniert „Passwort vergessen“ nicht.' })),
     navigation('konten'));
@@ -874,14 +978,14 @@ function nachAnmeldung(r) {
 }
 
 async function einladungAnsicht(token) {
-  let ok = false;
-  try { ok = (await api('einladung_pruefen', { query: { token } })).gueltig; } catch { /* unten */ }
+  let ok = false, vorgabe = '';
+  try { const r = await api('einladung_pruefen', { query: { token } }); ok = r.gueltig; vorgabe = r.nick || ''; } catch { /* unten */ }
   if (!ok) {
-    seite(h('div', { class: 'login' }, h('h1', { text: 'Einladung' }),
-      h('p', { class: 'hinweis', text: 'Dieser Einladungslink ist nicht mehr gültig. Er wurde schon benutzt oder ist abgelaufen. Bitte um einen neuen Link.' })));
+    seite(h('div', { class: 'login' }, h('h1', { text: 'Link abgelaufen' }),
+      h('p', { class: 'hinweis', text: 'Dieser Link ist nicht mehr gültig. Er wurde schon benutzt oder ist abgelaufen. Bitte um einen neuen Link bzw. wähle beim Anmelden erneut „Passwort vergessen“.' })));
     return;
   }
-  const nick = h('input', { type: 'text', autocomplete: 'nickname', maxlength: '40', required: true });
+  const nick = h('input', { type: 'text', autocomplete: 'nickname', maxlength: '40', required: true, value: vorgabe });
   const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', required: true });
   const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10', required: true });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
@@ -936,16 +1040,26 @@ async function reisenAnsicht() {
   for (const r of reisen) {
     const start = reiseDaten(r)[0];
     const geplant = start && start > heute;
-    liste.append(h('a', { class: 'zeile', href: `#/einstellungen/reise/${r.nr}` },
+    const zeile = h(istAdmin() ? 'div' : 'a', { class: 'zeile', href: istAdmin() ? null : `#/einstellungen/reise/${r.nr}` },
       h('span', { class: 'nr zahl', text: pad(r.nr, 2) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: r.titel }),
         h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}${vonText(r)}` })),
-      h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' })));
+      h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' }));
+    if (istAdmin()) { liste.append(zeile); continue; }
+    const w = wischZeile(zeile, loeschKnopf(`Route „${r.titel}“ löschen`, async () => {
+      try {
+        await api('reise_loeschen', { daten: { nr: r.nr } });
+        STAND.reisen = STAND.reisen.filter(x => x.nr !== r.nr);
+        zeileEntfernen(w);
+        meldung('Route gelöscht.');
+      } catch (err) { meldung(err.message, 'fehler'); }
+    }));
+    liste.append(w);
   }
   seite(
     h('header', { class: 'vw-kopf' },
-      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Routen' }), h('a', { class: 'knopf', href: '#/einstellungen/reise/neu', text: '+ Neue Route' }))),
+      h('div', { class: 'kopfzeile' }, h('h1', { text: 'Routen' }), istAdmin() ? null : h('a', { class: 'knopf', href: '#/einstellungen/reise/neu', text: '+ Neue Route' }))),
     liste,
     navigation('reisen'));
 }

@@ -81,6 +81,11 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   `datenFiltern()` in `app.js` bauen Zeitstrahl, Globuspunkte, Routen und Kacheln neu; Wahl in localStorage `person`.
 - Einstellungs-Unterseiten: Wischen von links nach rechts = zurück (`zurueckWischen`, Ausnahmen: Eingabefelder,
   Karten, Fotoraster).
+- Rechte: `darf()` = nur Besitzer (Admin liest nur), `darf_sehen()`/`darf_freigabe()` = Besitzer oder Admin.
+  Konto löschen = `geloescht` setzen (Login gesperrt, Inhalte im Export ausgeblendet); `konten_aufraeumen()`
+  entfernt nach `LOESCH_TAGE` Konto, Alben (mit `media/<nr>`), Routen, Freigaben. Kurzlinks `domain/<schlüssel>`
+  (Rewrite in `.htaccess` → `index.html`, `start()` fragt `schluessel_art` und leitet auf `#/einstellungen/...`).
+  Verwaltungslisten: `wischZeile()` (nach links wischen → Aktion dahinter, `gesperrt` federt zurück).
 - Login: E-Mail + Passwort je Konto, Einrichtung (ohne Konten) nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
   Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, Sperre nach 5 Fehlversuchen für 15 Minuten.
 - Kopfzeilen und CSP in `website/.htaccess`. Keine externen Quellen auf der öffentlichen Seite (Schrift lokal).

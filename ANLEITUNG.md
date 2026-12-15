@@ -142,7 +142,19 @@ Die Reihenfolge ist wichtig: Das erste Konto bekommt die Inhalte, das zweite wir
 
 ### Personen einladen
 
-Admin → Einstellungen → **Konten und Einladungen** → **Einladungslink erstellen**. Der Link ist einmal verwendbar und 14 Tage gültig; er wird nur in diesem Moment angezeigt. Wer ihn öffnet, legt selbst Nickname, E-Mail und Passwort fest. Offene Einladungen lassen sich zurückziehen; Konten ohne Inhalte lassen sich löschen.
+Admin → Einstellungen → **Konten und Einladungen** → optional Nickname vorgeben → **Einladungslink erstellen**. Der Link hat die Form `https://deine-domain.de/<Zufallsfolge>`, ist einmal verwendbar und 14 Tage gültig; er wird nur in diesem Moment angezeigt. Wer ihn öffnet, legt selbst E-Mail und Passwort fest (der vorgegebene Nickname ist eingetragen). Offene Einladungen lassen sich zurückziehen.
+
+### Konten löschen
+
+In der Kontenliste ein Konto nach links wischen → **Löschen** → bestätigen. Ab sofort ist keine Anmeldung mehr möglich und die Inhalte der Person sind unsichtbar. 7 Tage lang zeigt die Liste das Konto durchgestrichen mit **Wiederherstellen**; danach werden Konto, Alben samt Fotos, Routen und Freigaben endgültig entfernt. Das Admin-Konto steht immer oben und lässt sich nicht löschen.
+
+### Der Admin liest nur
+
+Das Admin-Konto legt keine Alben oder Routen an und ändert keine. Es sieht alle Inhalte (Alben öffnen sich als Vorschau) und kann Freigabelinks für alle Alben verwalten.
+
+### Alben und Routen löschen
+
+In der Liste unter Alben bzw. Routen eine Zeile nach links wischen und **Löschen** tippen – das löscht sofort, ohne Rückfrage.
 
 ### Nickname und Personenauswahl
 

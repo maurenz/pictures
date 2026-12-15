@@ -8,6 +8,7 @@ declare(strict_types=1);
 const MAIL_DATEI      = SPEICHER . '/mail.json';      // SMTP-Zugang, nur auf dem Server
 const EINLADUNG_TAGE  = 14;                            // Einladungslink gilt 14 Tage, einmal verwendbar
 const RESET_MINUTEN   = 60;                            // Link „Passwort vergessen“ gilt 1 Stunde
+const LOESCH_TAGE     = 7;                             // gelöschte Konten: 7 Tage wiederherstellbar, danach endgültig weg
 
 /* ------------------------------------------------------------------ */
 /* Umstellung von der Einzelanmeldung auf Konten                       */
@@ -140,7 +141,7 @@ function ich(): ?array
     $db = db_lesen();
     foreach ($db['nutzer'] as $n) {
         if ((int) $n['id'] === $id) {
-            return $cache = $n;
+            return $cache = empty($n['geloescht']) ? $n : null;
         }
     }
     return $cache = null;
@@ -159,11 +160,68 @@ function admin_pruefen(): void
     }
 }
 
-/** Darf das angemeldete Konto diesen Inhalt (Album, Reise, Freigabe) bearbeiten? */
+/** Darf das angemeldete Konto diesen Inhalt (Album, Reise) bearbeiten? Nur der Besitzer – der Admin liest nur. */
 function darf(array $ding): bool
 {
     $n = ich();
-    return $n !== null && (($n['rolle'] ?? '') === 'admin' || (int) ($ding['nutzer'] ?? 0) === (int) $n['id']);
+    return $n !== null && (int) ($ding['nutzer'] ?? 0) === (int) $n['id'];
+}
+
+/** Darf das angemeldete Konto diesen Inhalt sehen (Verwaltungslisten, Vorschau, Freigaben)? Admin: alles. */
+function darf_sehen(array $ding): bool
+{
+    return darf($ding) || ist_admin();
+}
+
+/** Freigaben: eigene; der Admin verwaltet alle */
+function darf_freigabe(array $f): bool
+{
+    return darf_sehen($f);
+}
+
+/** Endgültig entfernen: Konten, die länger als LOESCH_TAGE gelöscht sind, samt Alben (mit Fotos), Routen, Freigaben */
+function konten_aufraeumen(): void
+{
+    $db = db_lesen();
+    $grenze = time() - LOESCH_TAGE * 86400;
+    $weg = array_values(array_map(fn($n) => (int) $n['id'], array_filter($db['nutzer'], fn($n) => !empty($n['geloescht']) && (int) $n['geloescht'] < $grenze)));
+    if (!$weg) {
+        return;
+    }
+    $ordner = mit_db(function (array &$db) use ($weg) {
+        $alben = array_values(array_map(fn($a) => (int) $a['nr'], array_filter($db['alben'], fn($a) => in_array((int) ($a['nutzer'] ?? 0), $weg, true))));
+        $db['alben'] = array_values(array_filter($db['alben'], fn($a) => !in_array((int) $a['nr'], $alben, true)));
+        $db['reisen'] = array_values(array_filter($db['reisen'], fn($r) => !in_array((int) ($r['nutzer'] ?? 0), $weg, true)));
+        $db['freigaben'] = array_values(array_filter($db['freigaben'], fn($f) => !in_array((int) ($f['nutzer'] ?? 0), $weg, true)));
+        foreach ($db['freigaben'] as &$f) {
+            $f['alben'] = array_values(array_filter($f['alben'] ?? [], fn($x) => !in_array((int) $x, $alben, true)));
+        }
+        unset($f);
+        foreach ($db['reisen'] as &$r) {
+            foreach ($r['stopps'] as &$st) {
+                if (in_array((int) ($st['album'] ?? 0), $alben, true)) { $st['album'] = null; }
+            }
+            unset($st);
+        }
+        unset($r);
+        $db['resets'] = array_values(array_filter($db['resets'], fn($r) => !in_array((int) $r['nutzer'], $weg, true)));
+        $db['nutzer'] = array_values(array_filter($db['nutzer'], fn($n) => !in_array((int) $n['id'], $weg, true)));
+        return $alben;
+    });
+    foreach ($ordner as $nr) {
+        ordner_loeschen(MEDIEN . '/' . $nr);
+    }
+}
+
+/** Ist der Besitzer dieses Inhalts gerade gelöscht (Wartezeit)? Dann nirgends zeigen. */
+function besitzer_geloescht(array $db, array $ding): bool
+{
+    foreach ($db['nutzer'] ?? [] as $n) {
+        if ((int) $n['id'] === (int) ($ding['nutzer'] ?? 0)) {
+            return !empty($n['geloescht']);
+        }
+    }
+    return false;
 }
 
 function anmelden_als(array $n): void
@@ -176,7 +234,9 @@ function anmelden_als(array $n): void
 /** Konto für die Oberfläche (ohne Hash und Schlüssel) */
 function nutzer_info(array $n): array
 {
-    return ['id' => (int) $n['id'], 'email' => (string) $n['email'], 'nick' => nutzer_name($n), 'rolle' => (string) $n['rolle']];
+    return ['id' => (int) $n['id'], 'email' => (string) $n['email'], 'nick' => nutzer_name($n), 'rolle' => (string) $n['rolle'],
+        'geloescht' => !empty($n['geloescht']) ? date('c', (int) $n['geloescht']) : null,
+        'endgueltig' => !empty($n['geloescht']) ? date('c', (int) $n['geloescht'] + LOESCH_TAGE * 86400) : null];
 }
 
 /* ------------------------------------------------------------------ */

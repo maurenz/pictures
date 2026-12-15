@@ -192,7 +192,7 @@ function &album_finden(array &$db, int $nr): array
         if ((int) $a['nr'] === $nr) {
             // nur eigene Alben bearbeiten (Admin: alle)
             if (function_exists('ich') && ich() !== null && !darf($a)) {
-                fehler('Dieses Album gehört einer anderen Person.', 403);
+                fehler(ist_admin() ? 'Der Admin kann Alben nur ansehen, nicht ändern.' : 'Dieses Album gehört einer anderen Person.', 403);
             }
             return $a;
         }
@@ -435,7 +435,7 @@ function exportieren(array $db): void
     // Besitzeransicht nach dem Anmelden (auch in der Web-App vom Home-Bildschirm):
     // je Konto öffentliche plus eigene Inhalte, beim Admin alle
     foreach ($db['nutzer'] ?? [] as $n) {
-        if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($n['besitzerToken'] ?? ''))) {
+        if (!empty($n['geloescht']) || !preg_match('/^[A-Za-z0-9_-]{16,64}$/', (string) ($n['besitzerToken'] ?? ''))) {
             continue;
         }
         $datei = FREIGABEN . '/' . $n['besitzerToken'] . '.json';
@@ -465,6 +465,9 @@ function exportieren(array $db): void
 
 function exportieren_fuer(array $db, ?array $freigabe, string $ziel): void
 {
+    // Inhalte gelöschter Konten (Wartezeit) nirgends zeigen
+    $db['alben'] = array_values(array_filter($db['alben'], fn($a) => !besitzer_geloescht($db, $a)));
+    $db['reisen'] = array_values(array_filter($db['reisen'] ?? [], fn($r) => !besitzer_geloescht($db, $r)));
     $alben = [];
     $nummern = nummern($db, $freigabe);
     foreach ($db['alben'] as $a) {

@@ -1881,6 +1881,10 @@ function einstellungenBauen() {
 
 /* Plus in der Leiste: abgemeldet zur Anmeldung, angemeldet Auswahl zum Erstellen */
 function plusTippen() {
+  let ich = null;
+  try { ich = JSON.parse(speicher.lies('ich') || 'null'); } catch { /* ohne */ }
+  // der Admin liest nur: nichts anlegen
+  if (app.besitzer && ich && ich.rolle === 'admin') { location.hash = '#/einstellungen'; return; }
   if (!app.besitzer) {
     if (location.hash !== '#/einstellungen') location.hash = '#/einstellungen';
     setTimeout(() => { const f = document.getElementById('einst-mail'); if (f) f.focus({ preventScroll: false }); }, 420);
@@ -2291,7 +2295,10 @@ class AlbumAnsicht {
 
   exifFuellen() {
     const e = this.a.fotos[this.i].exif || {};
+    const von = (this.a.fotos[this.i].quelle || this.a).von;
+    const person = personenListe().find(p => p.id === von);
     const zeilen = [
+      ['Hochgeladen von', person ? person.name : ''],
       ['Kamera', e.kamera],
       ['Objektiv', [e.objektiv, e.brennweite].filter(Boolean).join(' · ')],
       ['Belichtung', [e.blende, e.belichtung, e.iso ? `ISO ${e.iso}` : ''].filter(Boolean).join(' · ')],
@@ -2768,7 +2775,7 @@ function unterseiteZeigen(key, nrText) {
    weit genug oder schnell genug gewischt, schiebt sie sich hinaus, sonst federt sie zurück. */
 function zurueckWischen(el, zurueck) {
   let start = null, dx = 0, aktiv = false;
-  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable]');
+  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable], .wisch.offen');
   el.addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || ausnahme(e.target)) { start = null; return; }
     const t = e.touches[0];
@@ -2920,6 +2927,13 @@ function hochformatSperren() {
 async function start() {
   hochformatSperren();
   gestenSperren();
+  // Kurzlink example.de/<schlüssel> (Einladung, „Passwort vergessen“): auf die passende Seite umleiten
+  const kurz = location.pathname.match(/\/([A-Za-z0-9_-]{24,64})$/);
+  if (kurz) {
+    let art = null;
+    try { art = (await (await fetch(`admin/api.php?aktion=schluessel_art&token=${kurz[1]}`, { credentials: 'same-origin', cache: 'no-store' })).json()).art; } catch { /* unten: Hinweis */ }
+    history.replaceState(null, '', `${location.pathname.slice(0, -kurz[1].length)}#/einstellungen/${art || 'einladung'}/${kurz[1]}`);
+  }
   // Beim Laden immer mit dem Globus beginnen (Direktlinks auf Alben und Textseiten bleiben erhalten)
   const ziel = location.hash.replace(/^#\/?/, '').split('/')[0];
   if (!['album', 'vorschau', 'reise', 'einstellungen', 'ueber', 'impressum', 'datenschutz'].includes(ziel) && location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');

@@ -16,6 +16,10 @@ Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteRule (^|/)storage(/|$) - [F,L]
+  # Kurzlinks für Einladung und „Passwort vergessen“: example.de/<schlüssel> zeigt die Website
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([A-Za-z0-9_-]{24,64})$ index.html [L]
 </IfModule>
 
 # Interne Dateien des automatischen Hochladens nicht ausliefern

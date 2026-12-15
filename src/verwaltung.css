@@ -36,7 +36,8 @@
 .vw .zeile .nr { font-size: 13px; color: var(--grau); }
 .vw .zeile .mitte { display: flex; flex-direction: column; min-width: 0; }
 .vw .zeile .titel { font-size: 18px; transition: font-weight .3s ease; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vw .zeile:hover .titel { font-weight: 700; }
+/* fett nur mit echter Maus, nicht beim Scrollen am Handy */
+@media (hover: hover) and (pointer: fine) { .vw .zeile:hover .titel { font-weight: 700; } }
 .vw .zeile .unter { font-size: 12px; color: var(--grau); }
 .vw .status { font-size: 12px; }
 .vw .status.entwurf { color: var(--grau); }
@@ -181,3 +182,11 @@
 .vw .konto-zeile .unter { overflow-wrap: anywhere; }
 .vw .konto-zeile .link { align-self: center; }
 .vw .pw-zeigen { display: flex; align-items: center; gap: 8px; margin-top: -14px; font-size: 14px; color: var(--grau); }
+
+/* Zeile nach links wischen: Löschen dahinter */
+.vw .wisch { position: relative; overflow: hidden; transition: height .3s ease, opacity .3s ease; }
+.vw .wisch > .zeile { position: relative; z-index: 1; background: var(--weiss, #fff); touch-action: pan-y; }
+.vw .wisch-knopf { position: absolute; inset: 0 0 0 auto; width: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #c7422c; color: #fff; font-size: 12px; border: 0; }
+.vw .wisch-knopf.aus { background: transparent; }
+.vw .wisch.weg { height: 0 !important; opacity: 0; }
+.vw .konto-zeile.geloescht .titel, .vw .konto-zeile.geloescht .nr { color: var(--grau); text-decoration: line-through; }
