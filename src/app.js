@@ -812,6 +812,8 @@ class Globus {
   knopfBauen(p) {
     const knopf = h('button', { class: 'gpunkt', type: 'button', 'aria-label': `${p.name}, ${anzahl(p.alben.length, 'Album', 'Alben')}`, 'data-key': p.key },
       h('span', { class: 'kern' }));
+    // Albennummern am Punkt: für den orangen Punkt bei ungesehenen Alben
+    if (p.alben.length && !p.alben[0].istReise) knopf.dataset.nrs = p.alben.map(a => a.nr).join(' ');
     const label = h('span', { class: 'glabel', text: p.name, 'aria-hidden': 'true' });
     label.addEventListener('click', e => { e.stopPropagation(); knopf.click(); });
     // Zustände des Punkts (zeigt, hervor, hinten, neu) auf das Schild spiegeln
@@ -1278,11 +1280,11 @@ function vorschauVerbergen() { if (vorschauEl) vorschauEl.classList.remove('an')
 function bogenEintraege() {
   if (app.modus === 'routen') {
     return app.reisen.map(r => ({
-      nrText: '', titel: r.titel, datum: r.zeitraum,
+      nrText: '', istReise: true, titel: r.titel, datum: r.zeitraum,
       fotos: r.stopps.flatMap(st => (st.album ? st.album.fotos.map((f, k) => ({ album: st.album, f, k })) : [])),
     })).filter(e => e.fotos.length);
   }
-  return ALBEN.map(a => ({ nrText: a.nrText, titel: a.titel, datum: `${a.mon} ${a.jahr}`, fotos: a.fotos.map((f, k) => ({ album: a, f, k })) }));
+  return ALBEN.map(a => ({ nr: a.nr, nrText: a.nrText, titel: a.titel, datum: `${a.mon} ${a.jahr}`, fotos: a.fotos.map((f, k) => ({ album: a, f, k })) }));
 }
 
 function bogenBauen(eintraege) {
@@ -1296,7 +1298,7 @@ function bogenBauen(eintraege) {
         h('span', { class: 'bild' }, h('img', { src: bildUrl(a, f, 400), alt: '', loading: 'lazy', decoding: 'async', width: f.w, height: f.h, style: platzhalter(f) })),
         h('span', { class: 'fnr zahl', text: `${a.nrText}/${pad(k + 1, 3)}` })));
     }
-    el.append(h('section', { class: 'bogen-album', 'aria-label': e.titel },
+    el.append(h('section', { class: 'bogen-album', 'data-nr': e.istReise ? null : e.nr, 'aria-label': e.titel },
       h('div', { class: 'bogen-kopf' },
         e.nrText ? h('span', { class: 'nr zahl', text: e.nrText }) : null,
         h('span', { class: 'titel', text: e.titel }),
@@ -1395,7 +1397,7 @@ function blattZeigen(p) {
     // Jahreszahl wie im Zeitstrahl nur beim obersten Album eines Jahres
     const neuesJahr = a.jahr !== jahr;
     jahr = a.jahr;
-    liste.append(h('a', { class: 'eintrag', href: a.istReise ? `#/reise/${a.nr}` : `#/album/${a.nr}`, 'aria-label': a.istReise ? `${a.titel}, ${a.unter}` : `${a.titel}, ${a.monatLang} ${a.jahr}` },
+    liste.append(h('a', { class: 'eintrag', 'data-nr': a.nr, href: a.istReise ? `#/reise/${a.nr}` : `#/album/${a.nr}`, 'aria-label': a.istReise ? `${a.titel}, ${a.unter}` : `${a.titel}, ${a.monatLang} ${a.jahr}` },
       h('span', { class: 'jahrzahl zahl', text: neuesJahr && a.jahr ? String(a.jahr) : '' }),
       h('span', { class: 'punkt', 'aria-hidden': 'true' }),
       titelBlock(a),
@@ -1408,6 +1410,7 @@ function blattZeigen(p) {
     h('div', { class: 'blatt-scroll' }, liste));
   // mobil am body: .ansicht ist transformiert, position: fixed bezöge sich sonst auf sie
   (DESKTOP.matches ? app.globusAnsicht : document.body).append(app.blatt);
+  neuMarkieren();
   app.globus.hervorheben(p.alben);
   // den gewählten Punkt mittig in den freien Kartenbereich über der Liste rücken
   const blatt = app.blatt;
@@ -1715,6 +1718,7 @@ function personSetzen(id) {
     if (b.offsetParent) requestAnimationFrame(() => b.classList.add('laeuft'));
   }
   requestAnimationFrame(verlaufPruefen);
+  neuMarkieren();
 }
 
 function modusSetzen(m) {
@@ -1743,6 +1747,7 @@ function modusSetzen(m) {
     if (b.offsetParent) requestAnimationFrame(() => b.classList.add('laeuft'));
   }
   requestAnimationFrame(verlaufPruefen);
+  neuMarkieren();
 }
 
 function ansichtSetzen(neu) {
@@ -1830,8 +1835,23 @@ function einstellungenBauen() {
       gruppe('Verwaltung', zeile('Alben', '#/einstellungen/alben'), zeile('Routen', '#/einstellungen/reisen'), zeile('Freigaben', '#/einstellungen/freigaben')),
       ich && ich.rolle === 'admin' ? gruppe('Admin', zeile('Konten und Einladungen', '#/einstellungen/konten'), zeile('E-Mail-Versand', '#/einstellungen/mail')) : null,
       gruppe('Persönlich', zeile('Konto', '#/einstellungen/konto'),
-        h('div', { class: 'einst-zeile bald' }, h('span', { text: 'Benachrichtigungen' }), h('span', { class: 'bald-text', text: 'Demnächst' }))),
+        zeile('Benachrichtigungen', '#/einstellungen/benachrichtigungen')),
       info, gruppe('Darstellung', dunkel), abmelden].filter(Boolean)); // ohne Admin-Gruppe: kein „null“
+    // installierte App, Mitteilungen noch nicht erlaubt: einmal anbieten (Apple verlangt einen Tipp)
+    if (STANDALONE && !speicher.lies('pushHinweisWeg')) {
+      pushStatus().then(st => {
+        if (st.art !== 'bereit') return;
+        const karte = h('div', { class: 'einst-karte' },
+          h('p', { text: 'Mitteilungen bei neuen Alben und eine Zahl am App-Symbol?' }),
+          h('div', { class: 'einst-karte-knoepfe' },
+            h('button', { type: 'button', class: 'einst-anmelden', text: 'Aktivieren', onclick: async () => {
+              try { await pushAktivieren(); karte.replaceChildren(h('p', { text: 'Mitteilungen sind aktiv.' })); setTimeout(() => karte.remove(), 1800); }
+              catch (err) { karte.replaceChildren(h('p', { text: err.message })); }
+            } }),
+            h('button', { type: 'button', class: 'einst-vergessen', text: 'Später', onclick: () => { speicher.schreib('pushHinweisWeg', '1'); karte.remove(); } })));
+        el.querySelector('.einst-status').after(karte);
+      });
+    }
     return el;
   }
 
@@ -2572,10 +2592,122 @@ class AlbumAnsicht {
   }
 }
 
+/* ================================================================== */
+/* Ungesehene Alben, Zahl am App-Symbol, Mitteilungen (Web-Push)        */
+/* ================================================================== */
+
+const IST_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+function meinKonto() { try { return JSON.parse(speicher.lies('ich') || 'null'); } catch { return null; } }
+
+async function tokenApi(aktion, daten) {
+  const r = await fetch(`admin/api.php?aktion=${aktion}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ besitzer: app.besitzer, ...daten }) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.ok) throw new Error((j && j.fehler) || `Fehler ${r.status}`);
+  return j;
+}
+
+/* Angemeldet: vom Server (gilt auf allen Geräten). Sonst: auf diesem Gerät seit dem ersten Besuch. */
+async function ungesehenLaden() {
+  if (app.besitzer) {
+    try {
+      const r = await tokenApi('ungesehen');
+      app.ungesehen = new Set(r.alben);
+      app.badgeAn = !!(r.einstellungen && r.einstellungen.badge);
+      neuMarkieren();
+      return;
+    } catch { /* wie ohne Konto */ }
+  }
+  let erst = speicher.lies('erstbesuch');
+  if (!erst) { erst = new Date().toISOString(); speicher.schreib('erstbesuch', erst); }
+  let ges = [];
+  try { ges = JSON.parse(speicher.lies('gesehen') || '[]'); } catch { /* leer */ }
+  const gesehen = new Set(ges), ab = Date.parse(erst), ich = meinKonto();
+  app.ungesehen = new Set((DATEN.alben || []).filter(a => a.seit && Date.parse(a.seit) > ab && !gesehen.has(a.nr) && (!ich || a.von !== ich.id)).map(a => a.nr));
+  app.badgeAn = true;
+  neuMarkieren();
+}
+
+/* Orange Punkte: Globus-Namen, Zeitstrahl, Kacheln, Ortsliste */
+function neuMarkieren() {
+  const u = app.ungesehen || new Set();
+  for (const el of document.querySelectorAll('[data-nr]')) {
+    const href = el.getAttribute('href') || '';
+    if (el.classList.contains('bogen-album') || href.startsWith('#/album/')) el.classList.toggle('ungesehen', u.has(Number(el.dataset.nr)));
+  }
+  for (const k of document.querySelectorAll('.gpunkt[data-nrs]')) k.classList.toggle('ungesehen', k.dataset.nrs.split(' ').some(n => u.has(Number(n))));
+  badgeNeu();
+}
+
+function badgeNeu() {
+  if (!('setAppBadge' in navigator)) return;
+  const n = app.badgeAn && app.ungesehen ? app.ungesehen.size : 0;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
+
+function albenGesehen(nrs) {
+  if (!app.ungesehen) return;
+  nrs = nrs.filter(n => app.ungesehen.has(n));
+  if (!nrs.length) return;
+  for (const n of nrs) app.ungesehen.delete(n);
+  neuMarkieren();
+  let ges = [];
+  try { ges = JSON.parse(speicher.lies('gesehen') || '[]'); } catch { /* leer */ }
+  speicher.schreib('gesehen', JSON.stringify([...new Set([...ges, ...nrs])].slice(-1000)));
+  if (app.besitzer) tokenApi('gesehen', { alben: nrs }).catch(() => {});
+}
+
+async function pushStatus() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { art: IST_IOS && !STANDALONE ? 'installieren' : 'fehlt' };
+  if (Notification.permission === 'denied') return { art: 'verweigert' };
+  const reg = await navigator.serviceWorker.getRegistration();
+  const abo = reg && await reg.pushManager.getSubscription();
+  return { art: abo && Notification.permission === 'granted' ? 'aktiv' : 'bereit' };
+}
+
+function b64Bytes(t) {
+  const roh = atob((t + '='.repeat((4 - t.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(roh, c => c.charCodeAt(0));
+}
+
+async function pushAktivieren() {
+  if (!app.besitzer) throw new Error('Bitte zuerst anmelden.');
+  // zuerst fragen: Apple erlaubt den Dialog nur direkt nach einem Tipp
+  const erlaubnis = await Notification.requestPermission();
+  if (erlaubnis !== 'granted') throw new Error('Mitteilungen wurden nicht erlaubt.');
+  const reg = await navigator.serviceWorker.register('sw.js');
+  await navigator.serviceWorker.ready;
+  const k = await (await fetch('admin/api.php?aktion=push_schluessel', { cache: 'no-store' })).json();
+  if (!k || !k.ok) throw new Error((k && k.fehler) || 'Mitteilungen sind gerade nicht verfügbar.');
+  let abo = await reg.pushManager.getSubscription();
+  if (!abo) abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64Bytes(k.schluessel) });
+  await tokenApi('push_anmelden', { abo: abo.toJSON() });
+}
+
+async function pushAbschalten() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const abo = reg && await reg.pushManager.getSubscription();
+  if (!abo) return;
+  await tokenApi('push_abmelden', { endpoint: abo.endpoint }).catch(() => {});
+  await abo.unsubscribe();
+}
+
+// neu gebaute Ansichten (Globuspunkte, Kacheln, Listen) gleich mit markieren
+let markierenGeplant = 0;
+new MutationObserver(liste => {
+  if (markierenGeplant || !app.ungesehen || !app.ungesehen.size) return;
+  const relevant = liste.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('[data-nr], [data-nrs]') || n.querySelector('[data-nr], [data-nrs]'))));
+  if (relevant) markierenGeplant = requestAnimationFrame(() => { markierenGeplant = 0; neuMarkieren(); });
+}).observe(document.documentElement, { childList: true, subtree: true });
+
+window.Pictures = { pushStatus, pushAktivieren, pushAbschalten, badgeNeu: () => ungesehenLaden() };
+
 function albumOeffnen(nr, fotoNr) {
   // Link auf ein Album einer anderen Person: Auswahl auf „Alle“ zurücksetzen
   if (typeof nr !== 'object' && app.person && !ALBEN.some(x => x.nr === nr) && (DATEN.alben || []).some(x => x.nr === nr)) personSetzen(null);
   const a = typeof nr === 'object' ? nr : ALBEN.find(x => x.nr === nr);
+  if (a) albenGesehen(a.istReise ? [...new Set(a.fotos.map(f => f.quelle && f.quelle.nr).filter(Boolean))] : [a.nr]);
   if (!a) { location.replace('#/'); return; }
   if (app.album && app.album.a === a) { if (fotoNr) app.album.geheZuPosition(fotoNr); return; }
   vorschauVerbergen();
@@ -2700,6 +2832,8 @@ const UNTERSEITEN = {
   freigaben: { tiefe: 1, vw: 'freigaben' },
   konto: { tiefe: 1, vw: 'konto' },
   konten: { tiefe: 1, vw: 'konten' },
+  nutzer: { tiefe: 2, vw: 'nutzer', eltern: 'konten' },
+  benachrichtigungen: { tiefe: 1, vw: 'benachrichtigungen' },
   mail: { tiefe: 1, vw: 'mail' },
   // aus E-Mail bzw. Einladungslink, ohne Anmeldung
   einladung: { tiefe: 1, vw: 'einladung', schluessel: true },
@@ -2973,9 +3107,14 @@ async function start() {
     try {
       const neu = await datenLaden();
       if (neu && neu.erzeugt && neu.erzeugt !== DATEN.erzeugt) location.reload();
+      else ungesehenLaden();
     } catch { /* später erneut */ }
   });
   await route();
+  ungesehenLaden();
+  // Mitteilungen: Service Worker aktuell halten; fällige Benachrichtigungen anstoßen
+  if ('serviceWorker' in navigator && app.besitzer) navigator.serviceWorker.register('sw.js').catch(() => {});
+  setTimeout(() => { fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); }, 2500);
 }
 
 start();

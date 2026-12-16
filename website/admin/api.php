@@ -83,6 +83,70 @@ function hash_erzeugen(string $pw): string
     return password_hash($pw, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT);
 }
 
+/* ---------- Benachrichtigungen (Gerät mit Besitzer-Schlüssel, ohne Sitzung) ---------- */
+
+if ($aktion === 'puls') {
+    // die Website ruft das beim Öffnen auf: fällige Benachrichtigungen und Aufräumarbeiten
+    try { mitteilungen_verschicken(); konten_aufraeumen(); } catch (Throwable $e) { error_log('puls: ' . $e->getMessage()); }
+    antwort(['ok' => true]);
+}
+
+if (in_array($aktion, ['ungesehen', 'gesehen', 'push_anmelden', 'push_abmelden'], true) && $methode === 'POST') {
+    $e = eingabe();
+    $db = db_lesen();
+    $n = nutzer_per_token($db, (string) ($e['besitzer'] ?? ''));
+    if ($n === null) {
+        fehler('Nicht angemeldet.', 401);
+    }
+    $id = (int) $n['id'];
+    if ($aktion === 'ungesehen') {
+        antwort(['ok' => true, 'alben' => ungesehen_fuer($db, $n), 'einstellungen' => einstellungen_von($n)]);
+    }
+    if ($aktion === 'gesehen') {
+        $nrs = array_values(array_filter(array_map('intval', (array) ($e['alben'] ?? [])), fn($x) => $x > 0));
+        mit_db(function (array &$db) use ($id, $nrs) {
+            $x = &nutzer_finden($db, $id);
+            $vorhanden = array_flip(array_map(fn($a) => (int) $a['nr'], $db['alben']));
+            // nur noch existierende Alben merken
+            $x['gesehen'] = array_values(array_filter(array_unique(array_merge(array_map('intval', $x['gesehen'] ?? []), $nrs)), fn($nr) => isset($vorhanden[$nr])));
+        });
+        antwort(['ok' => true, 'alben' => ungesehen_fuer(db_lesen(), nutzer_per_token(db_lesen(), (string) $e['besitzer']))]);
+    }
+    if ($aktion === 'push_anmelden') {
+        $abo = $e['abo'] ?? [];
+        $endpunkt = (string) ($abo['endpoint'] ?? '');
+        $p256 = (string) ($abo['keys']['p256dh'] ?? '');
+        $auth = (string) ($abo['keys']['auth'] ?? '');
+        if (!preg_match('#^https://[^\s]+$#', $endpunkt) || strlen($endpunkt) > 1000 || strlen(b64u_dec($p256)) !== 65 || strlen(b64u_dec($auth)) !== 16) {
+            fehler('Ungültiges Abo.');
+        }
+        mit_db(function (array &$db) use ($id, $endpunkt, $p256, $auth) {
+            // ein Abo gehört immer nur einem Konto
+            foreach ($db['nutzer'] as &$y) {
+                $y['push'] = array_values(array_filter($y['push'] ?? [], fn($a) => $a['endpoint'] !== $endpunkt));
+            }
+            unset($y);
+            $x = &nutzer_finden($db, $id);
+            $x['push'][] = ['endpoint' => $endpunkt, 'p256dh' => $p256, 'auth' => $auth, 'seit' => date('c')];
+            $x['push'] = array_slice($x['push'], -8); // höchstens 8 Geräte
+        });
+        antwort(['ok' => true]);
+    }
+    if ($aktion === 'push_abmelden') {
+        $endpunkt = (string) ($e['endpoint'] ?? '');
+        mit_db(function (array &$db) use ($id, $endpunkt) {
+            $x = &nutzer_finden($db, $id);
+            $x['push'] = array_values(array_filter($x['push'] ?? [], fn($a) => $a['endpoint'] !== $endpunkt));
+        });
+        antwort(['ok' => true]);
+    }
+}
+
+if ($aktion === 'push_schluessel') {
+    try { antwort(['ok' => true, 'schluessel' => vapid()['oeffentlich']]); }
+    catch (Throwable $e) { fehler('Mitteilungen sind auf diesem Server nicht verfügbar.', 503); }
+}
+
 if ($aktion === 'status') {
     $db = db_lesen();
     antwort([
@@ -251,6 +315,16 @@ if ($aktion === 'einladung_annehmen' && $methode === 'POST') {
         return $neu;
     });
     anmelden_als($n);
+    foreach (db_lesen()['nutzer'] as $x) {
+        if (($x['rolle'] ?? '') !== 'admin' || !empty($x['geloescht']) || !einstellungen_von($x)['einladung']) {
+            continue;
+        }
+        push_an_nutzer($x, ['titel' => 'Einladung angenommen', 'text' => nutzer_name($n) . ' hat ein Konto angelegt.', 'url' => './#/einstellungen/konten', 'tag' => 'einladung']);
+        if (mail_eingerichtet()) {
+            mail_versuchen((string) $x['email'], 'Einladung angenommen: ' . nutzer_name($n),
+                nutzer_name($n) . ' (' . $n['email'] . ") hat über einen Einladungslink ein Konto angelegt.\n\n" . basis_url() . "#/einstellungen/konten\n");
+        }
+    }
     antwort(['ok' => true, 'csrf' => $_SESSION['csrf'], 'besitzer' => (string) $n['besitzerToken'], 'ich' => nutzer_info($n)]);
 }
 
@@ -484,6 +558,7 @@ if ($aktion === 'foto_hochladen' && $methode === 'POST') {
     mit_db(function (array &$db) use ($nr, $foto) {
         $a = &album_finden($db, $nr);
         $a['fotos'][] = $foto;
+        $a['fotosZeit'] = time(); // Benachrichtigung erst, wenn der Upload eine Weile ruht
         if (empty($a['titelbild'])) {
             $a['titelbild'] = $foto['nr'];
         }
@@ -699,7 +774,7 @@ if ($aktion === 'reise_speichern' && $methode === 'POST') {
         if ($nr > 0) {
             foreach ($db['reisen'] as &$r) {
                 if ((int) $r['nr'] === $nr) {
-                    if (!darf($r)) { fehler(ist_admin() ? 'Der Admin kann Routen nur ansehen, nicht ändern.' : 'Diese Route gehört einer anderen Person.', 403); }
+                    if (!darf($r)) { fehler('Diese Route gehört einer anderen Person.', 403); }
                     $r = array_merge($r, $felder);
                     return $r;
                 }
@@ -754,6 +829,28 @@ if ($aktion === 'nickname' && $methode === 'POST') {
     antwort(['ok' => true, 'nick' => $nick]);
 }
 
+/* ---------- Benachrichtigungen einstellen ---------- */
+
+if ($aktion === 'benachrichtigung') {
+    $ich = ich();
+    if ($methode === 'POST') {
+        $e = eingabe();
+        $neu = mit_db(function (array &$db) use ($ich, $e) {
+            $n = &nutzer_finden($db, (int) $ich['id']);
+            $alt = einstellungen_von($n);
+            foreach (BENACHRICHTIGUNG_STANDARD as $k => $v) {
+                if (array_key_exists($k, $e)) { $alt[$k] = (bool) $e[$k]; }
+            }
+            // Wochenmail: ab jetzt zählen
+            if ($alt['mailWoche'] && !einstellungen_von($n)['mailWoche']) { $n['letzteWoche'] = time(); }
+            $n['benachrichtigung'] = $alt;
+            return $alt;
+        });
+        antwort(['ok' => true, 'einstellungen' => $neu]);
+    }
+    antwort(['ok' => true, 'einstellungen' => einstellungen_von($ich), 'geraete' => count($ich['push'] ?? []), 'mail' => mail_eingerichtet(), 'admin' => ist_admin()]);
+}
+
 /* ---------- Admin: Einladungen, Konten, E-Mail-Versand ---------- */
 
 if ($aktion === 'konten') {
@@ -763,7 +860,7 @@ if ($aktion === 'konten') {
     $liste = [];
     foreach ($db['nutzer'] as $n) {
         $id = (int) $n['id'];
-        $liste[] = nutzer_info($n) + [
+        $liste[] = nutzer_info($n) + ['benachrichtigung' => einstellungen_von($n), 'geraete' => count($n['push'] ?? []),
             'erstellt' => (string) ($n['erstellt'] ?? ''),
             'alben'    => count(array_filter($db['alben'], fn($a) => (int) ($a['nutzer'] ?? 0) === $id)),
             'reisen'   => count(array_filter($db['reisen'], fn($r) => (int) ($r['nutzer'] ?? 0) === $id)),
@@ -821,6 +918,37 @@ if ($aktion === 'konto_loeschen' && $methode === 'POST') {
         $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['nutzer'] !== $id));
     });
     antwort(['ok' => true]);
+}
+
+/* Admin ändert ein Konto: Nickname, E-Mail, neues Passwort, Benachrichtigungen */
+if ($aktion === 'konto_aendern' && $methode === 'POST') {
+    admin_pruefen();
+    $e = eingabe();
+    $id = (int) ($e['id'] ?? 0);
+    if (isset($e['passwort']) && $e['passwort'] !== '') {
+        passwort_pruefen_regeln((string) $e['passwort']);
+    }
+    $info = mit_db(function (array &$db) use ($id, $e) {
+        $n = &nutzer_finden($db, $id);
+        if ($n === null) {
+            fehler('Konto nicht gefunden.', 404);
+        }
+        if (isset($e['nick'])) { $n['nick'] = nickname_pruefen($db, (string) $e['nick'], $id); }
+        if (isset($e['email'])) { $n['email'] = email_pruefen($db, (string) $e['email'], $id); }
+        if (isset($e['passwort']) && $e['passwort'] !== '') {
+            $n['passwort'] = hash_erzeugen((string) $e['passwort']);
+            $n['besitzerToken'] = freigabe_token(); // andere Geräte abmelden
+        }
+        if (isset($e['benachrichtigung']) && is_array($e['benachrichtigung'])) {
+            $b = einstellungen_von($n);
+            foreach (BENACHRICHTIGUNG_STANDARD as $k => $v) {
+                if (array_key_exists($k, $e['benachrichtigung'])) { $b[$k] = (bool) $e['benachrichtigung'][$k]; }
+            }
+            $n['benachrichtigung'] = $b;
+        }
+        return nutzer_info($n) + ['benachrichtigung' => einstellungen_von($n), 'geraete' => count($n['push'] ?? [])];
+    });
+    antwort(['ok' => true, 'konto' => $info]);
 }
 
 if ($aktion === 'konto_wiederherstellen' && $methode === 'POST') {

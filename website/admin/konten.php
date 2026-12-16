@@ -117,6 +117,7 @@ function nutzer_anlegen(array &$db, string $email, string $nick, string $hash, s
         'rolle'         => $rolle === 'admin' ? 'admin' : 'nutzer',
         'besitzerToken' => freigabe_token(),
         'erstellt'      => date('c'),
+        'gesehenAb'     => time(), // was vorher schon öffentlich war, gilt als gesehen
     ];
     $db['naechsterNutzer'] = $n['id'] + 1;
     $db['nutzer'][] = $n;
@@ -160,11 +161,11 @@ function admin_pruefen(): void
     }
 }
 
-/** Darf das angemeldete Konto diesen Inhalt (Album, Reise) bearbeiten? Nur der Besitzer – der Admin liest nur. */
+/** Darf das angemeldete Konto diesen Inhalt (Album, Reise) bearbeiten? Besitzer und Admin (der Admin legt aber nichts neu an). */
 function darf(array $ding): bool
 {
     $n = ich();
-    return $n !== null && (int) ($ding['nutzer'] ?? 0) === (int) $n['id'];
+    return $n !== null && ((int) ($ding['nutzer'] ?? 0) === (int) $n['id'] || ($n['rolle'] ?? '') === 'admin');
 }
 
 /** Darf das angemeldete Konto diesen Inhalt sehen (Verwaltungslisten, Vorschau, Freigaben)? Admin: alles. */

@@ -190,3 +190,18 @@
 .vw .wisch-knopf.aus { background: transparent; }
 .vw .wisch.weg { height: 0 !important; opacity: 0; }
 .vw .konto-zeile.geloescht .titel, .vw .konto-zeile.geloescht .nr { color: var(--grau); text-decoration: line-through; }
+
+/* Schalter (Benachrichtigungen) */
+.vw .schalter-liste { display: flex; flex-direction: column; }
+.vw .schalter-zeile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 64px; padding: 10px 0; border-top: 1px solid var(--linie); cursor: pointer; }
+.vw .schalter-zeile .mitte { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vw .schalter-zeile .titel { font-size: 17px; }
+.vw .schalter-zeile .unter { font-size: 12px; color: var(--grau); }
+.vw .schalter-zeile input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.vw .schalter { width: 46px; height: 28px; border-radius: 14px; background: #e2e2e2; position: relative; transition: background .2s ease; }
+.vw .schalter::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform .2s ease; }
+.vw .schalter-zeile input:checked + .schalter { background: var(--orange); }
+.vw .schalter-zeile input:checked + .schalter::after { transform: translateX(18px); }
+.vw .schalter-zeile input:focus-visible + .schalter { outline: 2px solid var(--orange); outline-offset: 2px; }
+.vw .geraet { display: flex; flex-direction: column; gap: 12px; }
+.vw .konto-zeile .pfeil-r { font-size: 22px; color: var(--grau); padding-right: 4px; }

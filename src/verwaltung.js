@@ -347,14 +347,12 @@ async function listeAnsicht() {
   const liste = h('div', { class: 'liste' });
   if (!alben.length) liste.append(h('p', { class: 'vw-leer', text: 'Noch keine Alben. Lege das erste an.' }));
   for (const a of alben) {
-    // Admin: nur ansehen (Vorschau), nicht bearbeiten
-    const zeile = h('a', { class: 'zeile', href: istAdmin() ? `#/vorschau/${a.nr}` : `#/einstellungen/album/${a.nr}` },
+    const zeile = h('a', { class: 'zeile', href: `#/einstellungen/album/${a.nr}` },
       h('span', { class: 'nr zahl', text: nummerText(a.nr) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: a.titel }),
         h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) }));
-    if (istAdmin()) { liste.append(zeile); continue; }
     const w = wischZeile(zeile, loeschKnopf(`Album „${a.titel}“ löschen`, async () => {
       try {
         await api('album_loeschen', { daten: { nr: a.nr } });
@@ -893,12 +891,12 @@ async function kontenAnsicht() {
     const unter = k.geloescht
       ? `Gelöscht · endgültig entfernt am ${datumKurzText(k.endgueltig)}`
       : [k.email, admin ? 'Admin' : null, `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}`, `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}`].filter(Boolean).join(' · ');
-    const zeile = h('div', { class: `zeile konto-zeile${k.geloescht ? ' geloescht' : ''}` },
+    const zeile = h(k.geloescht ? 'div' : 'a', { class: `zeile konto-zeile${k.geloescht ? ' geloescht' : ''}`, href: k.geloescht ? null : `#/einstellungen/nutzer/${k.id}` },
       h('span', { class: 'nr zahl', text: pad(k.id, 2) }),
       h('span', { class: 'mitte' }, h('span', { class: 'titel', text: k.nick }), h('span', { class: 'unter', text: unter })),
       k.geloescht ? h('button', { type: 'button', class: 'link', text: 'Wiederherstellen', onclick: async () => {
         try { await api('konto_wiederherstellen', { daten: { id: k.id } }); meldung(`${k.nick} ist wiederhergestellt.`); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
-      } }) : h('span'));
+      } }) : h('span', { class: 'pfeil-r', 'aria-hidden': 'true', text: '›' }));
     if (k.geloescht) return zeile;
     // nach links wischen: Löschen; das Admin-Konto federt nur zurück
     return wischZeile(zeile, admin ? h('span', { class: 'wisch-knopf aus', 'aria-hidden': 'true' }) : loeschKnopf(`Konto „${k.nick}“ löschen`, async () => {
@@ -923,6 +921,110 @@ async function kontenAnsicht() {
       konten,
       d.mail && d.mail.host ? null : h('p', { class: 'hinweis', text: 'Hinweis: Solange der E-Mail-Versand nicht eingerichtet ist, funktioniert „Passwort vergessen“ nicht.' })),
     navigation('konten'));
+}
+
+/* ---------- Benachrichtigungen: Schalter ---------- */
+
+const BENACHRICHTIGUNGEN = [
+  ['push', 'Mitteilung bei neuen Alben', 'Auf dem Handy, wenn die Seite als App installiert ist'],
+  ['badge', 'Zahl am App-Symbol', 'Wie viele Alben du noch nicht geöffnet hast'],
+  ['mailNeu', 'E-Mail bei neuen Alben', 'Eine Mail pro neuem Album anderer Personen'],
+  ['mailWoche', 'Wöchentliche Zusammenfassung', 'Einmal pro Woche per E-Mail, nur wenn es Neues gibt'],
+  ['routenOrte', 'Routen an meinen Orten', 'Wenn eine Route einer anderen Person dorthin führt, wo du Fotos hast'],
+  ['einladung', 'Einladung angenommen', 'Mitteilung und E-Mail, wenn jemand ein Konto anlegt', true],
+];
+
+function schalterListe(werte, admin, aendern) {
+  return h('div', { class: 'schalter-liste' }, ...BENACHRICHTIGUNGEN.filter(b => !b[3] || admin).map(([k, titel, unter]) => {
+    const box = h('input', { type: 'checkbox', role: 'switch', checked: !!werte[k] });
+    box.addEventListener('change', () => aendern(k, box.checked, box));
+    return h('label', { class: 'schalter-zeile' }, h('span', { class: 'mitte' }, h('span', { class: 'titel', text: titel }), h('span', { class: 'unter', text: unter })), box, h('span', { class: 'schalter', 'aria-hidden': 'true' }));
+  }));
+}
+
+async function benachrichtigungAnsicht() {
+  let d;
+  try { d = await api('benachrichtigung'); } catch (err) { seite(h('div', { class: 'login' }, h('p', { text: err.message }))); return; }
+  const P = window.Pictures || {};
+  const geraet = h('div', { class: 'geraet' });
+  const geraetZeigen = async () => {
+    const st = P.pushStatus ? await P.pushStatus() : { art: 'fehlt' };
+    const knopfAn = knopf('Mitteilungen aktivieren', async () => {
+      try { await P.pushAktivieren(); meldung('Mitteilungen sind aktiv.'); } catch (err) { meldung(err.message, 'fehler'); }
+      geraetZeigen();
+    });
+    const knopfAus = knopf('Auf diesem Gerät abschalten', async () => {
+      try { await P.pushAbschalten(); meldung('Mitteilungen auf diesem Gerät aus.'); } catch (err) { meldung(err.message, 'fehler'); }
+      geraetZeigen();
+    }, 'knopf fertig');
+    const text = {
+      aktiv: 'Mitteilungen sind auf diesem Gerät aktiv.',
+      bereit: 'Mitteilungen sind auf diesem Gerät noch nicht erlaubt.',
+      verweigert: 'Mitteilungen wurden für diese App abgelehnt. Erlauben lässt sich das nur in den Einstellungen des Handys (Mitteilungen → Pictures).',
+      installieren: 'Auf dem iPhone gibt es Mitteilungen nur, wenn die Seite installiert ist: im Teilen-Menü „Zum Home-Bildschirm“, dann von dort öffnen.',
+      fehlt: 'Dieser Browser unterstützt keine Mitteilungen.',
+    }[st.art] || '';
+    geraet.replaceChildren(...[h('p', { class: 'hinweis', text }), st.art === 'bereit' ? knopfAn : st.art === 'aktiv' ? knopfAus : null].filter(Boolean));
+  };
+  geraetZeigen();
+  const aendern = async (k, an, box) => {
+    try {
+      const r = await api('benachrichtigung', { daten: { [k]: an } });
+      d.einstellungen = r.einstellungen;
+      if (k === 'push' && an && P.pushStatus && (await P.pushStatus()).art === 'bereit') { try { await P.pushAktivieren(); } catch { /* Hinweis oben */ } geraetZeigen(); }
+      if (k === 'badge' && P.badgeNeu) P.badgeNeu();
+    } catch (err) { box.checked = !an; meldung(err.message, 'fehler'); }
+  };
+  seite(
+    h('header', { class: 'vw-kopf' }, h('h1', { text: 'Benachrichtigungen' })),
+    h('div', { class: 'formular' },
+      h('h2', { class: 'label', text: 'Dieses Gerät' }),
+      geraet,
+      h('h2', { class: 'label abstand', text: 'Worüber' }),
+      schalterListe(d.einstellungen, d.admin, aendern),
+      d.mail ? null : h('p', { class: 'hinweis', text: 'E-Mails werden erst verschickt, wenn der Admin den E-Mail-Versand eingerichtet hat.' })),
+    navigation('benachrichtigungen'));
+}
+
+/* ---------- Admin: ein Konto bearbeiten ---------- */
+
+async function nutzerAnsicht(id) {
+  let d;
+  try { d = await api('konten'); } catch (err) { seite(h('div', { class: 'login' }, h('p', { text: err.message }))); return; }
+  const k = d.konten.find(x => x.id === id);
+  if (!k) { seite(h('div', { class: 'login' }, h('p', { text: 'Dieses Konto gibt es nicht mehr.' }))); return; }
+  const speichern = async (daten, text) => {
+    try { const r = await api('konto_aendern', { daten: { id, ...daten } }); Object.assign(k, r.konto); ueberschrift.textContent = k.nick; meldung(text); return true; }
+    catch (err) { meldung(err.message, 'fehler'); return false; }
+  };
+  const ueberschrift = h('h1', { text: k.nick });
+  const nick = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', value: k.nick });
+  const email = h('input', { type: 'email', autocomplete: 'off', autocapitalize: 'off', value: k.email });
+  const pw = h('input', { type: 'password', autocomplete: 'new-password' });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  seite(
+    h('header', { class: 'vw-kopf' }, ueberschrift,
+      h('p', { class: 'hinweis', text: [k.rolle === 'admin' ? 'Admin' : 'Konto', `angelegt ${datumKurzText(k.erstellt)}`, `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}`, `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}`, `${k.geraete} ${k.geraete === 1 ? 'Gerät' : 'Geräte'} mit Mitteilungen`].join(' · ') })),
+    h('form', { class: 'formular', onsubmit: ev => ev.preventDefault() },
+      h('h2', { class: 'label', text: 'Nickname' }),
+      feld('Nickname', nick),
+      knopf('Nickname speichern', () => speichern({ nick: nick.value }, 'Nickname gespeichert.')),
+      h('h2', { class: 'label abstand', text: 'Anmelde-E-Mail' }),
+      feld('E-Mail', email),
+      knopf('E-Mail speichern', () => speichern({ email: email.value }, 'E-Mail gespeichert.')),
+      h('h2', { class: 'label abstand', text: 'Neues Passwort setzen' }),
+      h('p', { class: 'hinweis', text: 'Ohne das bisherige Passwort. Die Person wird auf ihren anderen Geräten abgemeldet; teile ihr das neue Passwort persönlich mit oder lass sie „Passwort vergessen“ nutzen.' }),
+      feld('Neues Passwort', pw, 'mindestens 10 Zeichen'),
+      feld('Wiederholen', pw2),
+      knopf('Passwort setzen', async () => {
+        if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
+        if (await speichern({ passwort: pw.value }, 'Passwort gesetzt.')) pw.value = pw2.value = '';
+      }),
+      h('h2', { class: 'label abstand', text: 'Benachrichtigungen' }),
+      schalterListe(k.benachrichtigung || {}, k.rolle === 'admin', async (schl, an, box) => {
+        if (!(await speichern({ benachrichtigung: { [schl]: an } }, 'Gespeichert.'))) box.checked = !an;
+      })),
+    navigation('nutzer'));
 }
 
 /* ---------- Admin: E-Mail-Versand (SMTP) ---------- */
@@ -1040,13 +1142,12 @@ async function reisenAnsicht() {
   for (const r of reisen) {
     const start = reiseDaten(r)[0];
     const geplant = start && start > heute;
-    const zeile = h(istAdmin() ? 'div' : 'a', { class: 'zeile', href: istAdmin() ? null : `#/einstellungen/reise/${r.nr}` },
+    const zeile = h('a', { class: 'zeile', href: `#/einstellungen/reise/${r.nr}` },
       h('span', { class: 'nr zahl', text: pad(r.nr, 2) }),
       h('span', { class: 'mitte' },
         h('span', { class: 'titel', text: r.titel }),
         h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}${vonText(r)}` })),
       h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' }));
-    if (istAdmin()) { liste.append(zeile); continue; }
     const w = wischZeile(zeile, loeschKnopf(`Route „${r.titel}“ löschen`, async () => {
       try {
         await api('reise_loeschen', { daten: { nr: r.nr } });
@@ -1252,6 +1353,8 @@ async function zeigen(ziel, ansicht) {
     else if (s === 'freigaben') freigabenAnsicht();
     else if (s === 'konto') kontoAnsicht();
     else if (s === 'konten') kontenAnsicht();
+    else if (s === 'nutzer') nutzerAnsicht(Number(ansicht.nr));
+    else if (s === 'benachrichtigungen') benachrichtigungAnsicht();
     else if (s === 'mail') mailAnsicht();
     else listeAnsicht();
   } catch (err) {

@@ -134,6 +134,7 @@ function db_lesen(): array
     }
     $daten += db_leer();
     db_migrieren($daten); // alte Einzelanmeldung: wird beim nächsten Schreiben übernommen
+    mitteilungen_migrieren($daten);
     return $daten;
 }
 
@@ -148,6 +149,7 @@ function atomar_schreiben(string $datei, string $inhalt): void
 
 function db_schreiben(array $db): void
 {
+    sichtbarkeit_stempeln($db);
     $json = json_encode($db, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     // tägliche Sicherung, die letzten 14 Tage
     $sicherung = SPEICHER . '/backup';
@@ -192,7 +194,7 @@ function &album_finden(array &$db, int $nr): array
         if ((int) $a['nr'] === $nr) {
             // nur eigene Alben bearbeiten (Admin: alle)
             if (function_exists('ich') && ich() !== null && !darf($a)) {
-                fehler(ist_admin() ? 'Der Admin kann Alben nur ansehen, nicht ändern.' : 'Dieses Album gehört einer anderen Person.', 403);
+                fehler('Dieses Album gehört einer anderen Person.', 403);
             }
             return $a;
         }
@@ -210,6 +212,8 @@ function album_oeffentlich(array $a): array
     return [
         'nr'        => (int) $a['nr'],
         'von'       => (int) ($a['nutzer'] ?? 0),
+        // seit wann öffentlich (für „ungesehen“); ältere Alben ohne Angabe
+        'seit'      => (int) ($a['sichtbarSeit'] ?? 0) > 1 ? date('c', (int) $a['sichtbarSeit']) : null,
         'titel'     => (string) $a['titel'],
         'monat'     => (int) $a['monat'],
         'jahr'      => (int) $a['jahr'],
@@ -832,3 +836,4 @@ TXT;
 }
 
 require __DIR__ . '/konten.php';
+require __DIR__ . '/mitteilungen.php';
