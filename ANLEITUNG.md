@@ -168,6 +168,16 @@ Der Nickname erscheint öffentlich in der Auswahl oben links (Tipp auf Logo und 
 
 Die Zugangsdaten liegen nur auf dem Server in `storage/mail.json` (von außen gesperrt), nie im Repository.
 
+### Benachrichtigungen
+
+Jede Person stellt unter Einstellungen → **Benachrichtigungen** ein, worüber sie informiert wird (der Admin kann das auch je Konto unter Konten → Person). Standard: Mitteilung aufs Handy und Zahl am App-Symbol an, E-Mails aus.
+
+- **Mitteilungen aufs Handy:** Auf dem iPhone nur, wenn die Seite installiert ist (Safari → Teilen → „Zum Home-Bildschirm“) und von dort geöffnet wird. Einmal „Aktivieren“ tippen und erlauben – das verlangt Apple, ganz automatisch geht es nicht.
+- **Ungesehene Alben** haben einen orangen Punkt: am Ortsnamen auf dem Globus, als Punkt im Zeitstrahl und am Titel bei den Kacheln. Angemeldet gilt das über alle Geräte, ohne Anmeldung pro Gerät.
+- Neue Alben werden gemeldet, sobald sie online sind und 5 Minuten lang keine Fotos mehr dazukamen.
+
+**Empfohlen: Cronjob.** Verschickt wird, sobald jemand die Website öffnet. Zuverlässiger ist ein Cronjob im netcup-Panel (Webhosting → Cronjobs), der alle 5 Minuten diese Adresse aufruft: `https://deine-domain.de/admin/api.php?aktion=puls`
+
 ### Notfall: kein Konto kommt mehr hinein
 
 Wenn auch „Passwort vergessen“ nicht hilft (z. B. Mailversand nicht eingerichtet): Per FTP `storage/db.json` sichern, bei dem betroffenen Konto unter `"nutzer"` den Wert von `"passwort"` durch einen neuen Hash ersetzen lassen oder die Hilfe einer kundigen Person holen. Ohne Konten (leere Liste `"nutzer"`) führt `storage/einrichtungscode.txt` (selbst gewählter Code, mindestens 8 Zeichen) wieder zur Einrichtung eines Admin-Kontos.

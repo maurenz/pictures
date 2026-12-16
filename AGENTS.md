@@ -86,6 +86,13 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   entfernt nach `LOESCH_TAGE` Konto, Alben (mit `media/<nr>`), Routen, Freigaben. Kurzlinks `domain/<schlüssel>`
   (Rewrite in `.htaccess` → `index.html`, `start()` fragt `schluessel_art` und leitet auf `#/einstellungen/...`).
   Verwaltungslisten: `wischZeile()` (nach links wischen → Aktion dahinter, `gesperrt` federt zurück).
+- Benachrichtigungen (`website/admin/mitteilungen.php`): `sichtbarSeit` wird beim Schreiben gestempelt, sobald ein
+  Album online + mit Fotos ist; gemeldet wird `MELDEN_NACH` Sekunden nach dem letzten Foto (`fotosZeit`), lazy über
+  `aktion=puls` (Website ruft es beim Öffnen auf; Cronjob empfohlen). Web-Push ohne Bibliothek (RFC 8291 aes128gcm,
+  VAPID ES256, Schlüssel in `storage/vapid.json`), Abos in `nutzer[].push`. Ungesehen: angemeldet serverseitig
+  (`gesehen`, `gesehenAb`, per Besitzer-Token ohne Sitzung), sonst localStorage. Markierung: Klasse `ungesehen`
+  (`neuMarkieren()`); `sw.js` im Webroot zeigt Mitteilungen und setzt die Zahl am Symbol. Admin darf bestehende
+  Alben/Routen bearbeiten, aber keine anlegen; Kontodetail `#/einstellungen/nutzer/<id>` (`konto_aendern`).
 - Login: E-Mail + Passwort je Konto, Einrichtung (ohne Konten) nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
   Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, Sperre nach 5 Fehlversuchen für 15 Minuten.
 - Kopfzeilen und CSP in `website/.htaccess`. Keine externen Quellen auf der öffentlichen Seite (Schrift lokal).
