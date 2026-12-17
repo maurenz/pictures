@@ -357,10 +357,10 @@ function push_verschluesseln(string $nutz, string $uaPunkt, string $authGeheim):
 function push_senden(array $abo, array $nutz, string $kontakt): bool
 {
     $endpunkt = (string) $abo['endpoint'];
-    $teile = parse_url($endpunkt);
-    if (($teile['scheme'] ?? '') !== 'https' || empty($teile['host'])) {
+    if (!push_ziel_erlaubt($endpunkt)) {
         return false;
     }
+    $teile = parse_url($endpunkt);
     $v = vapid();
     $kopf = b64u(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
     $inhalt = b64u(json_encode(['aud' => 'https://' . $teile['host'], 'exp' => time() + 12 * 3600, 'sub' => 'mailto:' . $kontakt]));
@@ -368,7 +368,7 @@ function push_senden(array $abo, array $nutz, string $kontakt): bool
     $jwt = "$kopf.$inhalt." . b64u(der_zu_roh($sig));
     $koerper = push_verschluesseln((string) json_encode($nutz, JSON_UNESCAPED_UNICODE), b64u_dec((string) $abo['p256dh']), b64u_dec((string) $abo['auth']));
     $kontext = stream_context_create(['http' => [
-        'method' => 'POST', 'ignore_errors' => true, 'timeout' => 10,
+        'method' => 'POST', 'ignore_errors' => true, 'timeout' => 10, 'follow_location' => 0, 'max_redirects' => 0,
         'header' => "Content-Type: application/octet-stream\r\nContent-Encoding: aes128gcm\r\nTTL: 86400\r\nUrgency: normal\r\n"
             . "Authorization: vapid t=$jwt, k={$v['oeffentlich']}\r\nContent-Length: " . strlen($koerper) . "\r\n",
         'content' => $koerper,
@@ -382,6 +382,24 @@ function push_senden(array $abo, array $nutz, string $kontakt): bool
         error_log("Web-Push $status an {$teile['host']}");
     }
     return !in_array($status, [404, 410], true);
+}
+
+/** Nur die Push-Dienste der Browserhersteller (sonst könnte ein gefälschtes Abo den Server
+ *  beliebige Adressen aufrufen lassen, z. B. im internen Netz). */
+function push_ziel_erlaubt(string $url): bool
+{
+    $t = parse_url($url);
+    if (!is_array($t) || ($t['scheme'] ?? '') !== 'https' || isset($t['port']) || isset($t['user']) || empty($t['host'])) {
+        return false;
+    }
+    $host = strtolower($t['host']);
+    $erlaubt = ['push.apple.com', 'fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.microsoft.com'];
+    foreach ($erlaubt as $d) {
+        if ($host === $d || str_ends_with($host, '.' . $d)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** An alle Geräte eines Kontos; abgelaufene Abos entfernen. true, wenn mindestens ein Gerät erreicht wurde */

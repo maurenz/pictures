@@ -7,7 +7,11 @@
   Header always set Referrer-Policy "no-referrer"
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Permissions-Policy "geolocation=(), camera=(), microphone=(), interest-cohort=()"
-  Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+  Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Resource-Policy "same-origin"
+  # nur über HTTPS (ein Jahr merken); Subdomains bewusst nicht eingeschlossen
+  Header always set Strict-Transport-Security "max-age=31536000"
 </IfModule>
 
 Options -Indexes
@@ -15,7 +19,18 @@ Options -Indexes
 # Interne Daten (Konten, Mailzugang, Sicherungen) nie ausliefern – zusätzlich zur Schutzdatei in storage/
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # immer verschlüsselt
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
   RewriteRule (^|/)storage(/|$) - [F,L]
+  # Hilfsdateien der Verwaltung nur einbinden, nie direkt aufrufen
+  RewriteRule ^admin/(lib|konten|mitteilungen)\.php$ - [F,L]
+  # in Medien- und Datenordnern nie Skripte ausführen
+  RewriteRule ^(media|data)/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|shtml)$ - [F,L,NC]
+  # versteckte Dateien (.git, .env, …) nie ausliefern
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
   # Kurzlinks für Einladung und „Passwort vergessen“: example.de/<schlüssel> zeigt die Website
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d

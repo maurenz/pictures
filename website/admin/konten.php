@@ -267,8 +267,23 @@ function schluessel_aufraeumen(array &$db): void
     $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['bis'] > $jetzt));
 }
 
-/** Basisadresse der Website (für Links in E-Mails) */
+/** Basisadresse der Website (für Links in E-Mails).
+ *  Festgehalten bei der ersten Anfrage eines angemeldeten Kontos und danach nur noch von dort gelesen:
+ *  so kann niemand über einen gefälschten Host-Header einen Link zu einer fremden Seite in die
+ *  „Passwort vergessen“-Mail schmuggeln. */
 function basis_url(): string
+{
+    $gespeichert = (string) (db_lesen()['basisUrl'] ?? '');
+    $url = basis_url_aus_anfrage();
+    // nur angemeldete Konten legen die Adresse fest (oder heben sie von http auf https)
+    if (ich() !== null && ($gespeichert === '' || ($gespeichert === preg_replace('#^https://#', 'http://', $url) && str_starts_with($url, 'https://')))) {
+        mit_db(function (array &$db) use ($url) { $db['basisUrl'] = $url; });
+        return $url;
+    }
+    return $gespeichert !== '' ? $gespeichert : $url;
+}
+
+function basis_url_aus_anfrage(): string
 {
     $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
     if (!preg_match('/^[A-Za-z0-9.:-]+$/', $host)) {
@@ -312,6 +327,8 @@ function mail_speichern(array $m): void
 
 function mime_kopf(string $text): string
 {
+    // keine Zeilenumbrüche in Kopfzeilen (sonst ließen sich weitere Kopfzeilen einschleusen)
+    $text = trim((string) preg_replace('/[\r\n\t]+/', ' ', $text));
     return preg_match('/[^\x20-\x7E]/', $text) ? '=?UTF-8?B?' . base64_encode($text) . '?=' : $text;
 }
 

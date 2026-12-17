@@ -71,10 +71,16 @@ function versuch_merken(bool $erfolg): void
     }
 }
 
+// Hash eines zufälligen, verworfenen Passworts: Anmeldeversuche mit unbekannter Adresse rechnen genauso lange
+const BLIND_HASH = '$argon2id$v=19$m=65536,t=4,p=1$bUd1WlpZcnN4TU9mVEJ4Ng$p0bVWsWTfj0aP689+WIbNdgpndoDmY/cy9vCuGhpCAM';
+
 function passwort_pruefen_regeln(string $pw): void
 {
     if (mb_strlen($pw) < 10) {
         fehler('Das Passwort muss mindestens 10 Zeichen lang sein.');
+    }
+    if (strlen($pw) > 200) {
+        fehler('Das Passwort darf höchstens 200 Zeichen lang sein.');
     }
 }
 
@@ -87,6 +93,12 @@ function hash_erzeugen(string $pw): string
 
 if ($aktion === 'puls') {
     // die Website ruft das beim Öffnen auf: fällige Benachrichtigungen und Aufräumarbeiten
+    // höchstens alle 30 Sekunden wirklich arbeiten (bremst massenhafte Aufrufe)
+    $marke = SPEICHER . '/puls.txt';
+    if (is_file($marke) && filemtime($marke) > time() - 30) {
+        antwort(['ok' => true]);
+    }
+    @touch($marke);
     try { mitteilungen_verschicken(); konten_aufraeumen(); } catch (Throwable $e) { error_log('puls: ' . $e->getMessage()); }
     antwort(['ok' => true]);
 }
@@ -117,7 +129,7 @@ if (in_array($aktion, ['ungesehen', 'gesehen', 'push_anmelden', 'push_abmelden']
         $endpunkt = (string) ($abo['endpoint'] ?? '');
         $p256 = (string) ($abo['keys']['p256dh'] ?? '');
         $auth = (string) ($abo['keys']['auth'] ?? '');
-        if (!preg_match('#^https://[^\s]+$#', $endpunkt) || strlen($endpunkt) > 1000 || strlen(b64u_dec($p256)) !== 65 || strlen(b64u_dec($auth)) !== 16) {
+        if (!push_ziel_erlaubt($endpunkt) || strlen($endpunkt) > 1000 || strlen(b64u_dec($p256)) !== 65 || strlen(b64u_dec($auth)) !== 16) {
             fehler('Ungültiges Abo.');
         }
         mit_db(function (array &$db) use ($id, $endpunkt, $p256, $auth) {
@@ -201,11 +213,12 @@ if ($aktion === 'anmelden' && $methode === 'POST') {
     konten_aufraeumen();
     sperre_pruefen();
     $e = eingabe();
-    $pw = (string) ($e['passwort'] ?? '');
+    $pw = substr((string) ($e['passwort'] ?? ''), 0, 200); // überlange Eingaben nicht hashen
     $email = mb_strtolower(trim((string) ($e['email'] ?? '')));
     $db = db_lesen();
     $n = $email !== '' ? nutzer_per_email($db, $email) : null;
-    $ok = $n !== null && password_verify($pw, (string) $n['passwort']);
+    // gleiche Rechenzeit, ob es das Konto gibt oder nicht (verrät keine Adressen)
+    $ok = password_verify($pw, $n !== null ? (string) $n['passwort'] : BLIND_HASH) && $n !== null;
     if ($ok && !empty($n['geloescht'])) {
         versuch_merken(false);
         fehler('Dieses Konto wurde gelöscht.', 403);

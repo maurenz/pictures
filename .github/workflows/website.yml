@@ -23,6 +23,10 @@ on:
         type: boolean
         default: false
 
+# nur lesen: der Ablauf braucht keine Schreibrechte am Repository
+permissions:
+  contents: read
+
 concurrency:
   group: website
   cancel-in-progress: false
@@ -32,7 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Code holen
-        uses: actions/checkout@v6
+        # auf einen festen Stand festgelegt (v6.1.0), damit eine veränderte Version nicht unbemerkt mitläuft
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
 
       - name: Sicherheitsprüfung
         run: |
