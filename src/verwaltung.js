@@ -16,6 +16,7 @@ const ICON = {
   stern: `<svg width="18" height="18" viewBox="0 0 24 24" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/></svg>`,
   griff: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>`,
   zu: `<svg width="16" height="16" viewBox="0 0 24 24" ${S}><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>`,
+  notiz: `<svg width="20" height="20" viewBox="0 0 24 24" ${S}><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.2V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/><path d="M8 10h8M8 13h5"/></svg>`,
   muell: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M4 7h16"/><path d="M9.5 7V4.8h5V7"/><path d="M6.5 7l.9 12.2h9.2L17.5 7"/><path d="M10.3 10.5v5.5M13.7 10.5v5.5"/></svg>`,
 };
 
@@ -1233,37 +1234,148 @@ function reiseAnsicht(nr) {
       } }));
     if (fokus !== undefined) stoppsEl.children[fokus]?.querySelector('input')?.focus();
   };
-  const verschieben = (i, d) => {
-    const j = i + d;
-    if (j < 0 || j >= r.stopps.length) return;
-    [r.stopps[i], r.stopps[j]] = [r.stopps[j], r.stopps[i]];
-    geaendert();
-    zeichnen();
-  };
   const stoppZeile = (st, i) => {
-    const name = h('span', { class: 'stopp-name', text: st.ort ? st.ort.name : 'Neuer Stopp' });
-    const ort = ortFeld(st.ort, t => { st.ort = t; name.textContent = t.name; geaendert(); });
-    const datum = h('input', { type: 'date', value: st.datum || '', oninput: () => { st.datum = datum.value; geaendert(); } });
-    const verkehr = h('select', { onchange: () => { st.verkehr = verkehr.value; geaendert(); } },
-      ...Object.entries(VERKEHR_NAME).map(([k, v]) => h('option', { value: k, text: v, selected: (st.verkehr || '') === k })));
-    const album = h('select', { onchange: () => { st.album = album.value ? Number(album.value) : null; geaendert(); } },
+    const nrText = pad(i + 1, 2);
+    const kurzName = h('span', { class: 'stopp-name', text: st.ort ? st.ort.name : 'Neuer Stopp' });
+    const ort = ortFeld(st.ort, t => { st.ort = t; kurzName.textContent = t.name; geaendert(); });
+    ort.eingabe.setAttribute('aria-label', `Ort von Stopp ${i + 1}`);
+    const datum = h('input', { type: 'date', 'aria-label': 'Datum', title: 'Datum', value: st.datum || '', oninput: () => { st.datum = datum.value; geaendert(); } });
+    const verkehr = h('select', { 'aria-label': 'Anreise', title: 'Anreise', onchange: () => { st.verkehr = verkehr.value; geaendert(); } },
+      ...Object.entries(VERKEHR_NAME).map(([k, v]) => h('option', { value: k, text: k ? v : 'Anreise', selected: (st.verkehr || '') === k })));
+    const album = h('select', { 'aria-label': 'Album', title: 'Album', onchange: () => { st.album = album.value ? Number(album.value) : null; geaendert(); } },
       h('option', { value: '', text: 'Ohne Bilder' }),
       ...alben.map(a => h('option', { value: String(a.nr), text: `${a.titel} · ${MON[a.monat - 1]} ${a.jahr}`, selected: st.album === a.nr })));
-    const notiz = h('textarea', { rows: '2', maxlength: '600', placeholder: 'Notiz zum Stopp (erscheint auch ohne Bilder)', oninput: () => { st.notiz = notiz.value; geaendert(); } });
+    // Notiz erst nach Tipp auf das Sprechblasen-Symbol
+    const notiz = h('textarea', { rows: '2', maxlength: '600', 'aria-label': 'Notiz', placeholder: 'Notiz zum Stopp (erscheint auch ohne Bilder)', hidden: !st.notiz, oninput: () => { st.notiz = notiz.value; notizKnopf.classList.toggle('hat', !!notiz.value.trim()); geaendert(); } });
     notiz.value = st.notiz || '';
-    const id = `o${Math.random().toString(36).slice(2, 8)}`;
-    ort.eingabe.id = id;
-    return h('div', { class: 'stopp' },
-      h('div', { class: 'stopp-kopf' },
-        h('span', { class: 'stopp-nr zahl', text: pad(i + 1, 2) }), name,
-        h('span', { class: 'stopp-knoepfe' },
-          h('button', { type: 'button', class: 'mini', 'aria-label': 'Nach oben', text: '↑', disabled: i === 0, onclick: () => verschieben(i, -1) }),
-          h('button', { type: 'button', class: 'mini', 'aria-label': 'Nach unten', text: '↓', disabled: i === r.stopps.length - 1, onclick: () => verschieben(i, 1) }),
-          h('button', { type: 'button', class: 'mini gefahr', 'aria-label': 'Stopp entfernen', icon: 'zu', onclick: () => { r.stopps.splice(i, 1); geaendert(); zeichnen(); } }))),
-      h('div', { class: 'feld' }, h('label', { for: id, text: 'Ort' }), ort),
-      h('div', { class: 'zwei' }, feld('Datum', datum), feld('Anreise', verkehr)),
-      feld('Album', album),
-      feld('Notiz', notiz));
+    const notizKnopf = h('button', { type: 'button', class: `mini notiz-knopf${st.notiz ? ' hat' : ''}`, 'aria-label': 'Notiz', 'aria-expanded': String(!!st.notiz), icon: 'notiz', onclick: () => {
+      notiz.hidden = !notiz.hidden;
+      notizKnopf.setAttribute('aria-expanded', String(!notiz.hidden));
+      if (!notiz.hidden) notiz.focus();
+    } });
+    const karte = h('div', { class: 'stopp' },
+      // nur im Sortiermodus sichtbar: Nummer und Name
+      h('div', { class: 'stopp-kurz', 'aria-hidden': 'true' }, h('span', { class: 'stopp-nr zahl', text: nrText }), kurzName),
+      h('div', { class: 'stopp-zeile' },
+        h('span', { class: 'stopp-nr zahl', text: nrText }),
+        ort,
+        notizKnopf,
+        h('button', { type: 'button', class: 'mini gefahr', 'aria-label': `Stopp ${i + 1} entfernen`, icon: 'zu', onclick: () => { r.stopps.splice(i, 1); geaendert(); zeichnen(); } })),
+      h('div', { class: 'stopp-felder' }, datum, verkehr, album),
+      notiz);
+    karte.stopp = st;
+    stoppSortierbar(karte);
+    return karte;
+  };
+
+  /* Gedrückt halten: alle Stopps auf Nummer und Name zusammenklappen, gehaltene Karte schief, per Ziehen umsortieren */
+  let ziehen = null, rollen = 0;
+  const stoppSortierbar = karte => {
+    let timer = 0, start = null;
+    const istFeld = t => t instanceof Element && !!t.closest('input, select, textarea, button, .vorschlaege');
+    const abbrechen = () => { clearTimeout(timer); timer = 0; start = null; };
+    const beginnen = y => {
+      timer = 0;
+      ziehen = { karte, y, griff: 0 };
+      if (navigator.vibrate) navigator.vibrate(12);
+      document.activeElement && document.activeElement.blur && document.activeElement.blur();
+      stoppsEl.classList.add('sortieren');
+      karte.classList.add('zieht');
+      // nach dem Zusammenklappen: Karte mittig unter den Finger
+      ziehen.griff = karte.getBoundingClientRect().height / 2;
+      setzenY(y);
+    };
+    karte.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1 || istFeld(e.target)) return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      timer = setTimeout(() => beginnen(start.y), 420);
+    }, { passive: true });
+    karte.addEventListener('touchmove', e => {
+      const t = e.touches[0];
+      if (timer && start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) { abbrechen(); return; }
+      if (!ziehen || ziehen.karte !== karte) return;
+      if (e.cancelable) e.preventDefault(); // nicht scrollen, nicht zurückwischen
+      e.stopPropagation();
+      bewegen(t.clientY);
+    }, { passive: false });
+    const ende = () => { abbrechen(); if (ziehen && ziehen.karte === karte) ablegen(); };
+    karte.addEventListener('touchend', ende);
+    karte.addEventListener('touchcancel', ende);
+    // Maus: ebenso gedrückt halten
+    karte.addEventListener('mousedown', e => {
+      if (e.button !== 0 || istFeld(e.target) || ('ontouchstart' in window && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
+      start = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => beginnen(start.y), 420);
+      const zug = ev => {
+        if (timer && start && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 8) { abbrechen(); return; }
+        if (ziehen && ziehen.karte === karte) { ev.preventDefault(); bewegen(ev.clientY); }
+      };
+      const los = () => { removeEventListener('mousemove', zug); removeEventListener('mouseup', los); ende(); };
+      addEventListener('mousemove', zug);
+      addEventListener('mouseup', los);
+    });
+    karte.addEventListener('contextmenu', e => { if (timer || ziehen) e.preventDefault(); });
+  };
+  const setzenY = y => {
+    const k = ziehen.karte;
+    k.style.transition = 'none';
+    k.style.transform = '';
+    const basis = k.getBoundingClientRect().top;
+    k.style.transform = `translateY(${(y - ziehen.griff - basis).toFixed(1)}px) rotate(-2.5deg)`;
+  };
+  const bewegen = y => {
+    ziehen.y = y;
+    const k = ziehen.karte;
+    // am Nachbarn vorbei: im DOM umstellen, der Nachbar gleitet an seinen neuen Platz
+    const karten = [...stoppsEl.querySelectorAll('.stopp')];
+    const ki = karten.indexOf(k);
+    for (const [ni, n] of karten.entries()) {
+      if (n === k) continue;
+      const r0 = n.getBoundingClientRect();
+      const mitte = r0.top + r0.height / 2;
+      if ((ni < ki && y < mitte) || (ni > ki && y > mitte)) {
+        if (ni < ki) stoppsEl.insertBefore(k, n); else stoppsEl.insertBefore(k, n.nextSibling);
+        const d = r0.top - n.getBoundingClientRect().top;
+        n.style.transition = 'none';
+        n.style.transform = `translateY(${d}px)`;
+        n.getBoundingClientRect();
+        n.style.transition = 'transform .18s ease';
+        n.style.transform = '';
+        break;
+      }
+    }
+    // Nummern im Sortiermodus mitzählen
+    stoppsEl.querySelectorAll('.stopp').forEach((n, i) => { n.querySelector('.stopp-kurz .stopp-nr').textContent = pad(i + 1, 2); });
+    setzenY(y);
+    // am Rand: mitscrollen
+    const sc = stoppsEl.closest('.unterseite-scroll') || document.scrollingElement;
+    const unten = innerHeight - 150, oben = 110;
+    cancelAnimationFrame(rollen);
+    if (y > unten || y < oben) {
+      const schritt = () => {
+        if (!ziehen) return;
+        sc.scrollTop += ziehen.y > unten ? 8 : -8;
+        setzenY(ziehen.y);
+        rollen = requestAnimationFrame(schritt);
+      };
+      rollen = requestAnimationFrame(schritt);
+    }
+  };
+  const ablegen = () => {
+    cancelAnimationFrame(rollen);
+    const k = ziehen.karte;
+    ziehen = null;
+    const neu = [...stoppsEl.querySelectorAll('.stopp')].map(n => n.stopp);
+    const anders = neu.some((st, i) => st !== r.stopps[i]);
+    // gerade an den Platz gleiten, dann wieder aufklappen
+    k.style.transition = 'transform .2s ease';
+    k.style.transform = '';
+    setTimeout(() => {
+      stoppsEl.classList.remove('sortieren');
+      k.classList.remove('zieht');
+      if (anders) { r.stopps = neu; geaendert(); }
+      zeichnen();
+    }, 200);
   };
   zeichnen();
 
@@ -1298,7 +1410,7 @@ function reiseAnsicht(nr) {
       feld('Text', text),
       statusFeld,
       h('h2', { class: 'label abstand', text: 'Stopps' }),
-      h('p', { class: 'hinweis', text: 'Reihenfolge = Route. Bilder sind optional: Stopps ohne Album erscheinen als Textblatt.' }),
+      h('p', { class: 'hinweis', text: 'Reihenfolge = Route. Zum Umsortieren einen Stopp gedrückt halten und ziehen. Bilder sind optional: Stopps ohne Album erscheinen als Textblatt.' }),
       stoppsEl,
       knopf('Route speichern', speichern, 'knopf voll'),
       r.nr ? loeschenKnopf : null),

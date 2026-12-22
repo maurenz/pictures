@@ -222,8 +222,9 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
   display: flex; align-items: center; justify-content: center; pointer-events: auto;
   transition: opacity .3s ease;
 }
-.gpunkt.hinten { opacity: 0; pointer-events: none; }
-.gpunkt.neu { animation: blende .35s ease backwards; }
+/* hinter der Kugel: sofort weg (kein Ausblenden, sonst schimmert der Punkt kurz durch die Erde) */
+.gpunkt.hinten { opacity: 0; pointer-events: none; transition: none; }
+.gpunkt.neu:not(.hinten) { animation: blende .35s ease backwards; }
 .gpunkt .kern { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--schwarz); background: var(--weiss); transition: background .5s ease-in-out, border-color .5s ease-in-out; }
 .gpunkt.zeigt .kern, .gpunkt:focus-visible .kern, .gpunkt.hervor .kern { background: var(--orange); border-color: var(--orange); }
 @media (hover: hover) and (pointer: fine) { .gpunkt:hover .kern { background: var(--orange); border-color: var(--orange); } }
@@ -232,8 +233,8 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 .namen.alle-namen .glabel, .glabel.zeigt { opacity: 1; pointer-events: auto; cursor: pointer; }
 .namen.alle-namen .glabel { transition-duration: .4s; }
 .glabel.hervor { color: var(--orange); }
-.glabel.neu { animation: blende .35s ease backwards; }
-.namen .glabel.hinten { opacity: 0; pointer-events: none; transition-duration: .3s; }
+.glabel.neu:not(.hinten) { animation: blende .35s ease backwards; }
+.namen .glabel.hinten { opacity: 0; pointer-events: none; transition: none; }
 
 
 .zurueck { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin-left: -8px; font-size: 15px; align-self: flex-start; }

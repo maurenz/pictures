@@ -2909,7 +2909,7 @@ function unterseiteZeigen(key, nrText) {
    weit genug oder schnell genug gewischt, schiebt sie sich hinaus, sonst federt sie zurück. */
 function zurueckWischen(el, zurueck) {
   let start = null, dx = 0, aktiv = false;
-  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable], .wisch.offen');
+  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable], .wisch.offen, .stopps.sortieren');
   el.addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || ausnahme(e.target)) { start = null; return; }
     const t = e.touches[0];

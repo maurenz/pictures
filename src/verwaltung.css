@@ -159,18 +159,39 @@
 
 @media (prefers-reduced-motion: reduce) { .vw * { transition-duration: 1ms !important; } }
 
-/* Reisen: Stopps */
-.vw .stopps { display: flex; flex-direction: column; gap: 14px; }
-.vw .stopp { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--linie); border-radius: 12px; }
-.vw .stopp-kopf { display: flex; align-items: center; gap: 10px; }
+/* Reisen: Stopps – kompakt: Zeile 1 Nummer, Ort, Notiz, Entfernen; Zeile 2 Datum, Anreise, Album */
+.vw .stopps { display: flex; flex-direction: column; gap: 10px; }
+.vw .stopp { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 10px 12px; border: 1px solid #9c9c9c; border-radius: 12px; background: #fff; -webkit-touch-callout: none; }
+.vw .stopp-zeile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: 4px 8px; }
+.vw .stopp-zeile > .stopp-nr { padding-top: 13px; min-width: 20px; }
 .vw .stopp-nr { font-size: 13px; color: var(--grau); }
-.vw .stopp-name { flex: 1; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vw .stopp-knoepfe { display: flex; gap: 2px; }
+.vw .stopp-zeile .mini { width: 40px; height: 44px; border-radius: 10px; }
+.vw .stopp-felder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.vw .stopp-felder > :last-child { grid-column: 1 / -1; }
+.vw .stopp input, .vw .stopp select, .vw .stopp textarea { min-height: 44px; padding: 10px 12px; font-size: 16px; }
+.vw .stopp-felder select { padding-right: 26px; text-overflow: ellipsis; }
+/* iOS: Datumsfeld nicht breiter als seine Spalte (sonst überlappt es die Nachbarn) */
+.vw .stopp input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; display: block; padding-right: 8px; }
+.vw .stopp input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.vw .stopp input[type=date]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+@media (min-width: 620px) { .vw .stopp-felder { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.4fr); } .vw .stopp-felder > :last-child { grid-column: auto; } }
+.vw .stopp textarea { margin-top: 2px; }
+.vw .notiz-knopf { color: var(--grau); }
+.vw .notiz-knopf.hat { color: var(--orange); }
+.vw .notiz-knopf[aria-expanded="true"] { color: var(--schwarz); background: #f1f1f1; }
 .vw .mini { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 18px; }
 .vw .mini:hover:not(:disabled) { background: #f3f3f3; }
 .vw .mini:disabled { opacity: .3; cursor: default; }
 .vw .mini.gefahr { color: var(--rot); }
 .vw .stopps > .knopf { align-self: flex-start; }
+/* Sortiermodus (gedrückt halten): nur Nummer und Name, gehaltene Karte leicht schief */
+.vw .stopp-kurz { display: none; align-items: center; gap: 10px; min-height: 30px; }
+.vw .stopp-kurz .stopp-name { flex: 1; min-width: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw .stopps.sortieren .stopp { padding: 8px 14px; user-select: none; -webkit-user-select: none; }
+.vw .stopps.sortieren .stopp > :not(.stopp-kurz) { display: none; }
+.vw .stopps.sortieren .stopp-kurz { display: flex; }
+.vw .stopps.sortieren > .knopf { visibility: hidden; }
+.vw .stopp.zieht { z-index: 5; border-color: var(--schwarz); box-shadow: 0 12px 28px rgba(0, 0, 0, .18); }
 
 /* Konten, Einladungen, E-Mail-Versand */
 .vw .knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; }
