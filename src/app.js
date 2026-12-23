@@ -3,6 +3,8 @@ import { geoOrthographic, geoPath, geoDistance, geoContains, geoCentroid } from 
 import { feature, merge } from 'topojson-client';
 import ISO from './iso.json';
 import REGIONEN from './regionen.json';
+// WEIHNACHTEN 2026 · vorübergehend – Rückbau: diese Zeile und den Aufruf in start() entfernen
+import { geschenkZeigen } from './geschenk.js';
 
 /* ================================================================== */
 /* Grundlagen                                                          */
@@ -3059,6 +3061,7 @@ function hochformatSperren() {
 }
 
 async function start() {
+  geschenkZeigen(); // WEIHNACHTEN 2026 · vorübergehend
   hochformatSperren();
   gestenSperren();
   // Kurzlink example.de/<schlüssel> (Einladung, „Passwort vergessen“): auf die passende Seite umleiten
