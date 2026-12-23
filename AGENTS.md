@@ -101,7 +101,8 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Animation nur für sichtbare Punkte (sonst schimmern Punkte der Rückseite kurz durch).
 - **Vorübergehend (Weihnachten 2026):** Geschenk-Startbild für nicht Angemeldete (`src/geschenk.js`, `src/geschenk.css`,
   Import + Aufruf in `app.js`, Zeile in `build.sh`; alles mit „WEIHNACHTEN 2026“ markiert). Rückbau: diesen Commit
-  mit `git revert` zurücknehmen oder auf Branch `vor-weihnachtsgeschenk` zurückgehen.
+  (und den Folge-Commit „Sperre bis 24.12.“) mit `git revert` zurücknehmen oder auf Branch `vor-weihnachtsgeschenk`
+  zurückgehen. Bis `FREI_AB` (24.12.2026, 18 Uhr) zeigt das aufgezogene Geschenk „Verfügbar ab 24.“ und schließt sich.
 - Login: E-Mail + Passwort je Konto, Einrichtung (ohne Konten) nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
   Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, Sperre nach 5 Fehlversuchen für 15 Minuten.
 - Kopfzeilen und CSP in `website/.htaccess`. Keine externen Quellen auf der öffentlichen Seite (Schrift lokal).

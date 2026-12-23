@@ -2,6 +2,10 @@
 html.mit-geschenk, html.mit-geschenk body { overflow: hidden; }
 .geschenk { --p: 0; position: fixed; inset: 0; z-index: 100; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .geschenk-teil { position: absolute; left: 0; right: 0; background: var(--weiss); will-change: transform; }
+/* Deckel liegt über der Schachtel: beim Kippen und Wackeln nicht von ihr abgeschnitten */
+.geschenk-oben { z-index: 2; }
+.geschenk-unten { z-index: 1; }
+.geschenk-hinweis, .geschenk-knopf { z-index: 3; }
 .geschenk-oben {
   top: 0; height: var(--naht, 50vh);
   transform: translateY(calc(var(--p) * -42vh));
@@ -44,3 +48,12 @@ html.mit-geschenk, html.mit-geschenk body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .geschenk *, .geschenk.auf * { transition: none !important; animation: none !important; }
 }
+
+/* Zweiter Screen bis 24.12., 18 Uhr: liegt zwischen Deckel und Schachtel statt der Website */
+.geschenk-bald { position: absolute; inset: 0; z-index: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: var(--weiss); text-align: center; opacity: calc(var(--p) * 1.6); }
+.geschenk.mit-bald .geschenk-bald { display: flex; }
+.geschenk-bald p { margin: 0; }
+.bald-vor { font-size: 17px; letter-spacing: .02em; color: var(--grau); }
+.bald-zahl { font-size: min(46vw, 260px); font-weight: 200; line-height: .9; letter-spacing: -.04em; color: var(--schwarz); transform: scale(calc(.86 + var(--p) * .14)); }
+.bald-zahl span { color: var(--orange); }
+.bald-nach { margin-top: 6px !important; font-size: 15px; color: var(--grau); }
