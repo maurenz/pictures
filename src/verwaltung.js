@@ -681,8 +681,9 @@ function sortierbar(raster, fertig) {
       const nach = e.clientX > r.left + r.width / 2;
       raster.insertBefore(zug.k, nach ? ziel.nextSibling : ziel);
     }
-    if (e.clientY < 60) window.scrollBy(0, -12);
-    else if (e.clientY > innerHeight - 100) window.scrollBy(0, 12);
+    const sc = raster.closest('.unterseite-scroll') || document.scrollingElement;
+    if (e.clientY < 60) sc.scrollBy(0, -12);
+    else if (e.clientY > innerHeight - 100) sc.scrollBy(0, 12);
   });
   const ende = e => {
     if (!zug || e.pointerId !== zug.id) return;

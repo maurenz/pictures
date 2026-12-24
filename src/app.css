@@ -153,6 +153,17 @@ html.fest .ansichten, html.fest .ansicht[data-ansicht="globus"] { height: 100%; 
 .ansicht.an { display: block; animation: rein-r .5s var(--aus) both; }
 .ansicht.an.von-links { animation-name: rein-l; }
 
+/* Handy: das Dokument selbst scrollt nie, jede Ansicht scrollt in sich. iOS verschiebt sonst beim Scrollen
+   zeitweise alles, was am Bildschirm haftet (Kopf, Leiste, Verlauf), mitten in die Seite. */
+@media (max-width: 959px) {
+  html, html body { height: 100%; overflow: hidden; }
+  html body { position: fixed; inset: 0; height: auto; min-height: 0; }
+  main#haupt { flex: 1 1 0; min-height: 0; padding-bottom: 0; }
+  html.fest main#haupt { padding-bottom: var(--leiste); }
+  .ansichten { height: 100%; }
+  .ansicht:not([data-ansicht="globus"]) { height: 100%; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: var(--leiste); }
+}
+
 /* ---------- Zeitstrahl ---------- */
 .zeitstrahl { padding: 10px var(--rand) 64px; }
 .jahr { position: relative; }
