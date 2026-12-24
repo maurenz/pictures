@@ -50,7 +50,7 @@ html.mit-geschenk, html.mit-geschenk body { overflow: hidden; }
   .geschenk *, .geschenk.auf * { transition: none !important; animation: none !important; }
 }
 
-/* Zweiter Screen bis 24.12., 18 Uhr: liegt zwischen Deckel und Schachtel statt der Website */
+/* Zweiter Screen bis 24.12., 21 Uhr: liegt zwischen Deckel und Schachtel statt der Website */
 .geschenk-bald { position: absolute; inset: 0; z-index: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: var(--weiss); text-align: center; }
 .geschenk.mit-bald .geschenk-bald { display: flex; }
 .geschenk-bald p { margin: 0; }
