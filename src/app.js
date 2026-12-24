@@ -1761,7 +1761,8 @@ function ansichtSetzen(neu) {
   leisteSetzen(neu);
   document.documentElement.classList.toggle('fest', neu === 'globus');
   document.documentElement.classList.toggle('in-einst', neu === 'einst');
-  if (neu === 'globus' || neu !== alt) window.scrollTo(0, 0);
+  const vonOben = neu === 'globus' || neu !== alt;
+  if (vonOben) window.scrollTo(0, 0);
   const reihenfolge = ['zeit', 'globus', 'bogen', 'einst'];
   const zeitWarAn = !!app.zeitstrahl && !!app.zeitstrahl.offsetParent;
   const kombi = DESKTOP.matches && neu === 'globus';
@@ -1779,6 +1780,8 @@ function ansichtSetzen(neu) {
   }
   // Einstellungen bei jedem Öffnen neu (Anmeldestand)
   if (neu === 'einst') app.ansichten.querySelector('[data-ansicht="einst"]').replaceChildren(einstellungenBauen());
+  // Handy: die Ansichten scrollen in sich (am Desktop behält der Zeitstrahl seine Position)
+  if (vonOben && !DESKTOP.matches) for (const el of app.ansichten.children) el.scrollTop = 0;
   requestAnimationFrame(() => {
     verlaufPruefen();
     // Zeitstrahl wieder sichtbar geworden: Linie und Einträge neu aufbauen
@@ -3037,6 +3040,15 @@ async function route() {
 /* Start                                                               */
 /* ================================================================== */
 
+/* iOS schiebt für die Tastatur die ganze Seite hoch und lässt sie danach manchmal verschoben stehen */
+function tastaturAufraeumen() {
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (DESKTOP.matches || (a && a.matches('input, textarea, select'))) return;
+    if (window.scrollY) window.scrollTo(0, 0);
+  }, 80));
+}
+
 function gestenSperren() {
   // Seitenzoom verhindern (iOS-Gesten, zwei Finger, Strg+Mausrad, Strg+Plus/Minus)
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
@@ -3064,6 +3076,7 @@ async function start() {
   geschenkZeigen(); // WEIHNACHTEN 2026 · vorübergehend
   hochformatSperren();
   gestenSperren();
+  tastaturAufraeumen();
   // Kurzlink example.de/<schlüssel> (Einladung, „Passwort vergessen“): auf die passende Seite umleiten
   const kurz = location.pathname.match(/\/([A-Za-z0-9_-]{24,64})$/);
   if (kurz) {
