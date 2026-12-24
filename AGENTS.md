@@ -95,6 +95,8 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Alben/Routen bearbeiten, aber keine anlegen; Kontodetail `#/einstellungen/nutzer/<id>` (`konto_aendern`).
 - Sicherheit: Prüfbericht und Regeln in `docs/SICHERHEIT.md` (Push nur an bekannte Dienste, Basisadresse fest,
   HTTPS erzwungen, Hilfsdateien gesperrt). Neue Mail-Betreffs immer über `mime_kopf()`.
+- Scrollen am Handy (< 960px): das Dokument scrollt nie (`body` fest), jede `.ansicht` scrollt in sich; Kopf und Leiste
+  hängen so nicht am Dokument-Scroll (iOS verschob sie sonst mitten in die Seite). Am Desktop scrollt das Dokument.
 - Routen-Editor: Stoppkarte kompakt (Ort + Notiz-/Entfernen-Symbol, darunter Datum/Anreise, Album; Notiz nur nach
   Tipp). Gedrückt halten (420 ms) → `.stopps.sortieren` klappt alle Karten auf Nummer+Name, gehaltene Karte schief,
   Umsortieren per Ziehen (`stoppSortierbar`). Globus: `.gpunkt.hinten`/`.glabel.hinten` ohne Übergang, Einblend-
@@ -103,8 +105,6 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Import + Aufruf in `app.js`, Zeile in `build.sh`; alles mit „WEIHNACHTEN 2026“ markiert). Rückbau: diesen Commit
   (und den Folge-Commit „Sperre bis 24.12.“) mit `git revert` zurücknehmen oder auf Branch `vor-weihnachtsgeschenk`
   zurückgehen. Bis `FREI_AB` (24.12.2026, 21 Uhr) zeigt das aufgezogene Geschenk „Verfügbar ab 24.“ und schließt sich.
-- Scrollen am Handy (< 960px): das Dokument scrollt nie (`body` fest), jede `.ansicht` scrollt in sich; Kopf und Leiste
-  hängen so nicht am Dokument-Scroll (iOS verschob sie sonst mitten in die Seite). Am Desktop scrollt das Dokument.
 - Login: E-Mail + Passwort je Konto, Einrichtung (ohne Konten) nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
   Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, Sperre nach 5 Fehlversuchen für 15 Minuten.
 - Kopfzeilen und CSP in `website/.htaccess`. Keine externen Quellen auf der öffentlichen Seite (Schrift lokal).
