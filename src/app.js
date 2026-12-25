@@ -1620,6 +1620,12 @@ function personenMenueEinrichten() {
   const wort = marke.querySelector('.wortmarke');
   const standard = wort.innerHTML;
   app.markeSetzen = () => {
+    // in den Einstellungen gibt es nichts zu filtern: Logo mit Schriftzug, Tipp führt zur Startseite
+    const wahl = app.ansicht !== 'einst' && personenListe().length >= 2;
+    marke.classList.toggle('waehlbar', wahl);
+    if (wahl) { marke.setAttribute('aria-haspopup', 'listbox'); marke.setAttribute('aria-expanded', 'false'); }
+    else { marke.removeAttribute('aria-haspopup'); marke.removeAttribute('aria-expanded'); }
+    if (app.ansicht === 'einst') { wort.innerHTML = standard; marke.setAttribute('aria-label', 'Zur Startseite'); return; }
     const p = personenListe().find(x => x.id === app.person);
     if (p) wort.replaceChildren(h('span', { class: `person${p.name.length > 22 ? ' lang' : ''}`, text: p.name }));
     // mit Auswahl (mindestens zwei Personen) steht dort „Alle“, sonst der Schriftzug
@@ -1630,10 +1636,8 @@ function personenMenueEinrichten() {
   app.markeSetzen();
   // nur mit mindestens zwei Personen gibt es etwas zu wählen; sonst bleibt das Logo ein Link zur Startseite
   if (personenListe().length < 2) return;
-  marke.classList.add('waehlbar');
-  marke.setAttribute('aria-haspopup', 'listbox');
-  marke.setAttribute('aria-expanded', 'false');
   marke.addEventListener('click', e => {
+    if (app.ansicht === 'einst') { e.preventDefault(); location.hash = '#/globus'; return; }
     e.preventDefault();
     if (app.personenMenue) personenMenueSchliessen(); else personenMenueZeigen(marke);
   });
@@ -1738,6 +1742,7 @@ function ansichtSetzen(neu) {
   const alt = app.ansicht;
   app.ansicht = neu;
   leisteSetzen(neu);
+  if ((neu === 'einst') !== (alt === 'einst')) { personenMenueSchliessen(); if (app.markeSetzen) app.markeSetzen(); }
   document.documentElement.classList.toggle('fest', neu === 'globus');
   document.documentElement.classList.toggle('in-einst', neu === 'einst');
   const vonOben = neu === 'globus' || neu !== alt;
