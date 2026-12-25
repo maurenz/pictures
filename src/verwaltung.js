@@ -585,10 +585,10 @@ function albumAnsicht(nr) {
   fotoBereich.addEventListener('dragleave', () => fotoBereich.classList.remove('ablage'));
   fotoBereich.addEventListener('drop', e => { e.preventDefault(); fotoBereich.classList.remove('ablage'); warteschlange([...e.dataTransfer.files]); });
 
-  fotoBereich.append(
+  fotoBereich.append(...[
     h('div', { class: 'foto-kopf' }, fotoKopf),
     a.nr ? null : h('p', { class: 'hinweis', text: 'Bilder können nach dem Erstellen hinzugefügt werden.' }),
-    raster);
+    raster].filter(Boolean));
   if (a.nr) fotosZeichnen(); else fotoKopf.textContent = 'Fotos';
 
   /* Speichern */

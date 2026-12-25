@@ -412,7 +412,9 @@ html.reise-offen { overflow: hidden; }
 .unterseite.raus { animation: nach-rechts .34s cubic-bezier(.4, 0, .6, 1) both; pointer-events: none; }
 .unterseite-kopf { flex: none; display: flex; align-items: center; min-height: 54px; padding: 10px 8px 0; }
 .unterseite-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: var(--leiste); }
-.unterseite.voll .unterseite-scroll { padding-bottom: env(safe-area-inset-bottom); }
+/* kein Innenabstand: die haftende Knopfleiste bringt den Abstand zum Rand selbst mit, sonst bleibt darunter ein Spalt offen */
+.unterseite.voll .unterseite-scroll { padding-bottom: 0; }
+.unterseite.voll .unterseite-scroll:not(:has(.vw-leiste)) { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .unterseite-laedt { margin: 0; padding: 32px var(--rand); color: var(--grau); }
 .unterseite .textseite-innen { padding-top: 0; }
 .unterseite .vw .vw-kopf { padding-top: 0; }
