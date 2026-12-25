@@ -212,6 +212,9 @@ function konten_aufraeumen(): void
     foreach ($ordner as $nr) {
         ordner_loeschen(MEDIEN . '/' . $nr);
     }
+    foreach (array_filter($db['nutzer'], fn($n) => in_array((int) $n['id'], $weg, true)) as $n) {
+        protokoll('konto_entfernt', ['alben' => count(array_filter($db['alben'], fn($a) => (int) ($a['nutzer'] ?? 0) === (int) $n['id']))], $n);
+    }
 }
 
 /** Ist der Besitzer dieses Inhalts gerade gelöscht (Wartezeit)? Dann nirgends zeigen. */
@@ -264,7 +267,20 @@ function schluessel_aufraeumen(array &$db): void
 {
     $jetzt = time();
     $db['einladungen'] = array_values(array_filter($db['einladungen'], fn($e) => (int) $e['bis'] > $jetzt && empty($e['benutzt'])));
-    $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['bis'] > $jetzt));
+    // benutzte und abgelaufene Links noch einen Tag kennen: so lässt sich sagen, warum einer nicht mehr geht
+    $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['bis'] > $jetzt - 86400));
+}
+
+/** Link „Passwort vergessen“ suchen: [Eintrag|null, '' | 'abgelaufen' | 'schon benutzt' | 'unbekannt'] */
+function reset_suchen(array $db, string $token): array
+{
+    $h = schluessel_gueltig($token) ? schluessel_hash($token) : '';
+    foreach ($db['resets'] as $r) {
+        if ($h !== '' && hash_equals((string) $r['hash'], $h)) {
+            return [$r, !empty($r['benutzt']) ? 'schon benutzt' : ((int) $r['bis'] <= time() ? 'abgelaufen' : '')];
+        }
+    }
+    return [null, 'unbekannt'];
 }
 
 /** Basisadresse der Website (für Links in E-Mails).
@@ -335,8 +351,9 @@ function mime_kopf(string $text): string
 /**
  * Schlanker SMTP-Versand: Port 465 mit TLS von Anfang an, sonst STARTTLS (Pflicht).
  * Zertifikate werden immer geprüft. Wirft RuntimeException mit verständlicher Meldung.
+ * Rückgabe: Bestätigung des Mailservers und Message-ID (für die Suche beim Anbieter).
  */
-function smtp_senden(array $m, string $an, string $betreff, string $text): void
+function smtp_senden(array $m, string $an, string $betreff, string $text): array
 {
     $host = (string) $m['host'];
     $port = (int) ($m['port'] ?? 465);
@@ -420,12 +437,13 @@ function smtp_senden(array $m, string $an, string $betreff, string $text): void
         $befehl("RCPT TO:<$an>", [250, 251]);
         $befehl('DATA', [354]);
         $domain = substr(strrchr($von, '@') ?: '@localhost', 1);
+        $kennung = bin2hex(random_bytes(12)) . "@$domain";
         $kopf = [
             'Date: ' . date('r'),
             'From: ' . mime_kopf((string) ($m['name'] ?? 'Fotos')) . " <$von>",
             "To: <$an>",
             'Subject: ' . mime_kopf($betreff),
-            'Message-ID: <' . bin2hex(random_bytes(12)) . "@$domain>",
+            "Message-ID: <$kennung>",
             'MIME-Version: 1.0',
             'Content-Type: text/plain; charset=UTF-8',
             'Content-Transfer-Encoding: base64',
@@ -436,20 +454,24 @@ function smtp_senden(array $m, string $an, string $betreff, string $text): void
         if ($code !== 250) {
             throw new RuntimeException('Mailserver: ' . $antwort);
         }
-        $befehl('QUIT', [221]);
+        try { $befehl('QUIT', [221]); } catch (RuntimeException) { /* Mail ist schon angenommen */ }
+        return ['antwort' => $antwort, 'mailId' => strtok($kennung, '@')];
     } finally {
         fclose($s);
     }
 }
 
-function mail_senden(string $an, string $betreff, string $text): void
+/** $spur: zweck, vorgang (für das Protokoll); $konto: Empfänger */
+function mail_senden(string $an, string $betreff, string $text, array $spur = [], ?array $konto = null): void
 {
     if (!mail_eingerichtet()) {
         fehler('Der E-Mail-Versand ist noch nicht eingerichtet. Bitte den Admin fragen.', 503);
     }
     try {
-        smtp_senden(mail_lesen(), $an, $betreff, $text);
+        $r = smtp_senden(mail_lesen(), $an, $betreff, $text);
+        protokoll('mail_gesendet', $spur + ['an' => $an] + $r, $konto);
     } catch (RuntimeException $e) {
+        protokoll('mail_fehler', $spur + ['an' => $an, 'grund' => $e->getMessage()], $konto);
         error_log('Mailversand: ' . $e->getMessage());
         fehler('Die E-Mail konnte nicht gesendet werden. ' . $e->getMessage(), 502);
     }

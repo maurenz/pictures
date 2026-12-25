@@ -61,6 +61,7 @@ function versuch_merken(bool $erfolg): void
         if ($e['n'] >= 5) {
             $e['bis'] = time() + 15 * 60;
             $e['n'] = 0;
+            protokoll('anmeldung_gesperrt', ['minuten' => 15]);
         }
         $daten[$ip] = $e;
     }
@@ -99,7 +100,7 @@ if ($aktion === 'puls') {
         antwort(['ok' => true]);
     }
     @touch($marke);
-    try { mitteilungen_verschicken(); konten_aufraeumen(); } catch (Throwable $e) { error_log('puls: ' . $e->getMessage()); }
+    try { mitteilungen_verschicken(); konten_aufraeumen(); protokoll_aufraeumen(); } catch (Throwable $e) { error_log('puls: ' . $e->getMessage()); }
     antwort(['ok' => true]);
 }
 
@@ -142,6 +143,7 @@ if (in_array($aktion, ['ungesehen', 'gesehen', 'push_anmelden', 'push_abmelden']
             $x['push'][] = ['endpoint' => $endpunkt, 'p256dh' => $p256, 'auth' => $auth, 'seit' => date('c')];
             $x['push'] = array_slice($x['push'], -8); // höchstens 8 Geräte
         });
+        protokoll('push_angemeldet', ['dienst' => (string) parse_url($endpunkt, PHP_URL_HOST)], $n);
         antwort(['ok' => true]);
     }
     if ($aktion === 'push_abmelden') {
@@ -150,6 +152,7 @@ if (in_array($aktion, ['ungesehen', 'gesehen', 'push_anmelden', 'push_abmelden']
             $x = &nutzer_finden($db, $id);
             $x['push'] = array_values(array_filter($x['push'] ?? [], fn($a) => $a['endpoint'] !== $endpunkt));
         });
+        protokoll('push_abgemeldet', [], $n);
         antwort(['ok' => true]);
     }
 }
@@ -205,6 +208,7 @@ if ($aktion === 'einrichten' && $methode === 'POST') {
     @unlink($textDatei);
     versuch_merken(true);
     anmelden_als($admin);
+    protokoll('eingerichtet', [], $admin);
     antwort(['ok' => true, 'csrf' => $_SESSION['csrf'], 'besitzer' => $admin['besitzerToken'], 'ich' => nutzer_info($admin)]);
 }
 
@@ -217,6 +221,7 @@ if ($aktion === 'anmelden' && $methode === 'POST') {
     $email = mb_strtolower(trim((string) ($e['email'] ?? '')));
     $db = db_lesen();
     $n = $email !== '' ? nutzer_per_email($db, $email) : null;
+    protokoll_bei_fehler('anmeldung_fehlgeschlagen', ['adresse' => $n === null ? $email : null, 'kontoBekannt' => $n !== null], $n);
     // gleiche Rechenzeit, ob es das Konto gibt oder nicht (verrät keine Adressen)
     $ok = password_verify($pw, $n !== null ? (string) $n['passwort'] : BLIND_HASH) && $n !== null;
     if ($ok && !empty($n['geloescht'])) {
@@ -264,6 +269,7 @@ if ($aktion === 'anmelden' && $methode === 'POST') {
         mit_db(function (array &$db) use ($pw, $n) { $x = &nutzer_finden($db, (int) $n['id']); $x['passwort'] = hash_erzeugen($pw); });
     }
     anmelden_als($n);
+    protokoll('anmeldung', [], $n);
     antwort(['ok' => true, 'csrf' => $_SESSION['csrf'], 'besitzer' => (string) $n['besitzerToken'], 'ich' => nutzer_info($n)]);
 }
 
@@ -293,12 +299,16 @@ if ($aktion === 'schluessel_art') {
     $token = (string) ($_GET['token'] ?? '');
     $db = db_lesen();
     $art = null;
-    if (einladung_suchen($db, $token) !== null) {
+    $einl = einladung_suchen($db, $token);
+    if ($einl !== null) {
         $art = 'einladung';
-    } elseif (schluessel_gueltig($token)) {
-        $h = schluessel_hash($token);
-        foreach ($db['resets'] as $r) {
-            if (hash_equals((string) $r['hash'], $h) && (int) $r['bis'] > time()) { $art = 'passwort'; }
+        protokoll('link_geoeffnet', ['zweck' => 'Einladung', 'vorgang' => vorgang((string) $einl['hash'])]);
+    } else {
+        [$reset, $grund] = reset_suchen($db, $token);
+        if ($reset !== null) {
+            $wer = nutzer_finden($db, (int) $reset['nutzer']);
+            protokoll($grund === '' ? 'link_geoeffnet' : 'link_abgelehnt', ['zweck' => 'Passwort vergessen', 'grund' => $grund, 'vorgang' => vorgang((string) $reset['hash'])], $wer);
+            $art = $grund === '' ? 'passwort' : null;
         }
     }
     antwort(['ok' => true, 'art' => $art]);
@@ -311,6 +321,8 @@ if ($aktion === 'einladung_annehmen' && $methode === 'POST') {
     $token = (string) ($e['token'] ?? '');
     $pw = (string) ($e['passwort'] ?? '');
     passwort_pruefen_regeln($pw);
+    $spur = vorgang(schluessel_hash($token));
+    protokoll_bei_fehler('einladung_fehlgeschlagen', ['vorgang' => $spur]);
     $n = mit_db(function (array &$db) use ($token, $pw, $e) {
         $einl = einladung_suchen($db, $token);
         if ($einl === null) {
@@ -328,13 +340,14 @@ if ($aktion === 'einladung_annehmen' && $methode === 'POST') {
         return $neu;
     });
     anmelden_als($n);
+    protokoll('einladung_angenommen', ['vorgang' => $spur], $n);
     foreach (db_lesen()['nutzer'] as $x) {
         if (($x['rolle'] ?? '') !== 'admin' || !empty($x['geloescht']) || !einstellungen_von($x)['einladung']) {
             continue;
         }
         push_an_nutzer($x, ['titel' => 'Einladung angenommen', 'text' => nutzer_name($n) . ' hat ein Konto angelegt.', 'url' => './#/einstellungen/konten', 'tag' => 'einladung']);
         if (mail_eingerichtet()) {
-            mail_versuchen((string) $x['email'], 'Einladung angenommen: ' . nutzer_name($n),
+            mail_versuchen($x, 'Einladung angenommen', 'Einladung angenommen: ' . nutzer_name($n),
                 nutzer_name($n) . ' (' . $n['email'] . ") hat über einen Einladungslink ein Konto angelegt.\n\n" . basis_url() . "#/einstellungen/konten\n");
         }
     }
@@ -353,14 +366,18 @@ if ($aktion === 'passwort_vergessen' && $methode === 'POST') {
     // je Aufruf als Versuch zählen: bremst massenhaftes Anfordern
     versuch_merken(false);
     $n = filter_var($email, FILTER_VALIDATE_EMAIL) ? nutzer_per_email(db_lesen(), $email) : null;
-    if ($n !== null && empty($n['geloescht'])) {
+    if ($n === null || !empty($n['geloescht'])) {
+        protokoll('passwort_angefordert', ['adresse' => $email, 'ergebnis' => $n === null ? 'kein Konto mit dieser Adresse, keine Mail' : 'Konto gelöscht, keine Mail'], $n);
+    } else {
         $token = schluessel();
-        mit_db(function (array &$db) use ($n, $token) {
+        // jeder Link gilt seine vollen 60 Minuten: ein neuer macht frühere nicht ungültig
+        $offen = mit_db(function (array &$db) use ($n, $token) {
             schluessel_aufraeumen($db);
-            // höchstens ein offener Link je Konto
-            $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['nutzer'] !== (int) $n['id']));
             $db['resets'][] = ['nutzer' => (int) $n['id'], 'hash' => schluessel_hash($token), 'bis' => time() + RESET_MINUTEN * 60];
+            return count(array_filter($db['resets'], fn($r) => (int) $r['nutzer'] === (int) $n['id'] && empty($r['benutzt']) && (int) $r['bis'] > time()));
         });
+        $spur = ['vorgang' => vorgang(schluessel_hash($token))];
+        protokoll('passwort_angefordert', $spur + ['gueltigMinuten' => RESET_MINUTEN, 'offeneLinks' => $offen], $n);
         $link = basis_url() . $token;
         $seite = trim((string) (mail_lesen()['name'] ?? '')) ?: 'Fotos';
         mail_senden((string) $n['email'], "Neues Passwort für $seite",
@@ -369,7 +386,7 @@ if ($aktion === 'passwort_vergessen' && $methode === 'POST') {
             . "$link\n\n"
             . "Der Link gilt eine Stunde und lässt sich nur einmal verwenden. Danach bist du direkt angemeldet.\n\n"
             . "Wenn du kein neues Passwort angefordert hast, kannst du diese Nachricht ignorieren. Dein bisheriges Passwort bleibt dann gültig.\n\n"
-            . "Viele Grüße\n$seite\n");
+            . "Viele Grüße\n$seite\n", ['zweck' => 'Passwort vergessen'] + $spur, $n);
     }
     // immer dieselbe Antwort: verrät nicht, ob es das Konto gibt
     antwort(['ok' => true]);
@@ -382,24 +399,34 @@ if ($aktion === 'passwort_neu' && $methode === 'POST') {
     $token = (string) ($e['token'] ?? '');
     $pw = (string) ($e['passwort'] ?? '');
     passwort_pruefen_regeln($pw);
-    $n = mit_db(function (array &$db) use ($token, $pw) {
-        schluessel_aufraeumen($db);
-        $h = schluessel_gueltig($token) ? schluessel_hash($token) : '';
-        foreach ($db['resets'] as $i => $r) {
-            if ($h !== '' && hash_equals((string) $r['hash'], $h)) {
-                array_splice($db['resets'], $i, 1);
-                $n = &nutzer_finden($db, (int) $r['nutzer']);
-                if ($n === null) {
-                    break;
-                }
-                $n['passwort'] = hash_erzeugen($pw);
-                $n['besitzerToken'] = freigabe_token(); // andere Geräte abmelden (Besitzeransicht)
-                return $n;
-            }
-        }
+    $spur = vorgang(schluessel_hash($token));
+    [$reset, $grund] = reset_suchen(db_lesen(), $token);
+    $wer = null;
+    foreach (db_lesen()['nutzer'] as $x) {
+        if ($reset !== null && (int) $x['id'] === (int) $reset['nutzer']) { $wer = $x; }
+    }
+    if ($grund !== '' || $wer === null || !empty($wer['geloescht'])) {
         versuch_merken(false);
+        protokoll('link_abgelehnt', ['zweck' => 'Passwort vergessen', 'grund' => $grund ?: 'Konto gelöscht', 'vorgang' => $spur], $wer);
         fehler('Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte erneut „Passwort vergessen“ wählen.', 410);
+    }
+    $n = mit_db(function (array &$db) use ($token, $pw) {
+        // in der Sperre noch einmal: derselbe Link darf auch bei gleichzeitigen Anfragen nur einmal wirken
+        [$reset, $grund] = reset_suchen($db, $token);
+        if ($grund !== '') {
+            fehler('Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte erneut „Passwort vergessen“ wählen.', 410);
+        }
+        foreach ($db['resets'] as &$r) {
+            if ($r['hash'] === $reset['hash']) { $r['benutzt'] = date('c'); }
+        }
+        unset($r);
+        schluessel_aufraeumen($db);
+        $n = &nutzer_finden($db, (int) $reset['nutzer']);
+        $n['passwort'] = hash_erzeugen($pw);
+        $n['besitzerToken'] = freigabe_token(); // andere Geräte abmelden (Besitzeransicht)
+        return $n;
     });
+    protokoll('passwort_geaendert', ['weg' => 'Link aus „Passwort vergessen“', 'vorgang' => $spur], $n);
     anmelden_als($n);
     antwort(['ok' => true, 'csrf' => $_SESSION['csrf'], 'besitzer' => (string) $n['besitzerToken'], 'ich' => nutzer_info($n)]);
 }
@@ -416,6 +443,7 @@ if ($methode === 'POST') {
 }
 
 if ($aktion === 'abmelden' && $methode === 'POST') {
+    protokoll('abmeldung');
     $_SESSION = [];
     session_regenerate_id(true);
     session_destroy();
@@ -472,9 +500,11 @@ if ($aktion === 'album_speichern' && $methode === 'POST') {
         'status' => $status,
     ];
     $nr = isset($e['nr']) ? (int) $e['nr'] : 0;
-    $album = mit_db(function (array &$db) use ($nr, $felder) {
+    $vorher = null;
+    $album = mit_db(function (array &$db) use ($nr, $felder, &$vorher) {
         if ($nr > 0) {
             $a = &album_finden($db, $nr);
+            $vorher = (array) $a;
             $o = $felder['ort'];
             if ($o !== null && !isset($o['regionen']) && isset($a['ort']['regionen']) && $a['ort']['lat'] == $o['lat'] && $a['ort']['lon'] == $o['lon']) {
                 $felder['ort']['regionen'] = $a['ort']['regionen'];
@@ -500,6 +530,24 @@ if ($aktion === 'album_speichern' && $methode === 'POST') {
         $db['alben'][] = $neu;
         return $neu;
     });
+    $was = ['album' => (int) $album['nr'], 'titel' => $album['titel']];
+    if ($vorher === null) {
+        protokoll('album_angelegt', $was + ['status' => $album['status']]);
+    } else {
+        if ($vorher['status'] !== $album['status']) {
+            protokoll('album_status', $was + ['von' => $vorher['status'], 'zu' => $album['status']]);
+        }
+        $namen = ['titel' => 'Titel', 'monat' => 'Monat', 'jahr' => 'Jahr', 'text' => 'Kurztext'];
+        $f = array_map(fn($k) => $namen[$k], geaenderte_felder($vorher, $album, array_keys($namen)));
+        if (geaenderte_felder($vorher['ort'] ?? [], $album['ort'] ?? [], ['name', 'lat', 'lon'])) { $f[] = 'Ort'; }
+        // der Editor speichert beim Tippen laufend: gleiche Änderung höchstens alle fünf Minuten
+        $merk = 'a' . $album['nr'] . implode(',', $f);
+        if ($f && ($_SESSION['protokollZuletzt'][$merk] ?? 0) < time() - 300) {
+            $_SESSION['protokollZuletzt'] = array_slice(($_SESSION['protokollZuletzt'] ?? []), -20, null, true);
+            $_SESSION['protokollZuletzt'][$merk] = time();
+            protokoll('album_geaendert', $was + ['felder' => $f]);
+        }
+    }
     antwort(['ok' => true, 'album' => $album]);
 }
 
@@ -516,8 +564,8 @@ if ($aktion === 'vorschau') {
 
 if ($aktion === 'album_loeschen' && $methode === 'POST') {
     $nr = (int) (eingabe()['nr'] ?? 0);
-    mit_db(function (array &$db) use ($nr) {
-        album_finden($db, $nr);
+    $weg = mit_db(function (array &$db) use ($nr) {
+        $weg = (array) album_finden($db, $nr);
         $db['alben'] = array_values(array_filter($db['alben'], fn($a) => (int) $a['nr'] !== $nr));
         foreach ($db['freigaben'] as &$f) {
             $f['alben'] = array_values(array_filter($f['alben'] ?? [], fn($x) => (int) $x !== $nr));
@@ -533,13 +581,16 @@ if ($aktion === 'album_loeschen' && $methode === 'POST') {
             unset($st);
         }
         unset($r);
+        return $weg;
     });
     ordner_loeschen(MEDIEN . '/' . $nr);
+    protokoll('album_geloescht', ['album' => $nr, 'titel' => $weg['titel'], 'fotos' => count($weg['fotos'] ?? [])]);
     antwort(['ok' => true]);
 }
 
 if ($aktion === 'foto_hochladen' && $methode === 'POST') {
     $nr = (int) ($_POST['nr'] ?? 0);
+    protokoll_bei_fehler('foto_fehlgeschlagen', ['album' => $nr]);
     if (empty($_FILES['bild']) || $_FILES['bild']['error'] !== UPLOAD_ERR_OK) {
         $code = $_FILES['bild']['error'] ?? -1;
         fehler($code === UPLOAD_ERR_INI_SIZE ? 'Datei zu groß für den Server.' : 'Upload fehlgeschlagen.');
@@ -577,6 +628,7 @@ if ($aktion === 'foto_hochladen' && $methode === 'POST') {
         }
         $a['geaendert'] = date('c');
     });
+    protokoll('foto_hochgeladen', ['album' => $nr, 'foto' => $fotoNr]);
     antwort(['ok' => true, 'foto' => $foto]);
 }
 
@@ -631,13 +683,15 @@ if ($aktion === 'freigabe_speichern' && $methode === 'POST') {
     }
     $wahl = array_values(array_unique(array_map('intval', is_array($e['alben'] ?? null) ? $e['alben'] : [])));
     $aktiv = !empty($e['aktiv']);
-    $freigabe = mit_db(function (array &$db) use ($id, $name, $wahl, $aktiv) {
+    $vorher = null;
+    $freigabe = mit_db(function (array &$db) use ($id, $name, $wahl, $aktiv, &$vorher) {
         $vorhanden = array_map(fn($a) => (int) $a['nr'], array_filter($db['alben'], 'darf_sehen'));
         $wahl = array_values(array_filter($wahl, fn($nr) => in_array($nr, $vorhanden, true)));
         $db['freigaben'] = $db['freigaben'] ?? [];
         foreach ($db['freigaben'] as &$f) {
             if ($id !== '' && $f['id'] === $id) {
                 if (!darf_freigabe($f)) { fehler('Diese Freigabe gehört einer anderen Person.', 403); }
+                $vorher = (array) $f;
                 $f = array_merge($f, ['name' => $name, 'alben' => $wahl, 'aktiv' => $aktiv, 'geaendert' => date('c')]);
                 return $f;
             }
@@ -648,6 +702,12 @@ if ($aktion === 'freigabe_speichern' && $methode === 'POST') {
         $db['freigaben'][] = $neu;
         return $neu;
     });
+    $was = ['freigabe' => $freigabe['name'], 'alben' => $freigabe['alben'], 'aktiv' => (bool) $freigabe['aktiv']];
+    if ($vorher === null) {
+        protokoll('freigabe_angelegt', $was);
+    } elseif ($f = geaenderte_felder($vorher, $freigabe, ['name', 'alben', 'aktiv'])) {
+        protokoll('freigabe_geaendert', $was + ['felder' => array_map(fn($k) => ['name' => 'Name', 'alben' => 'Alben', 'aktiv' => 'Aktiv'][$k], $f)]);
+    }
     antwort(['ok' => true, 'freigabe' => $freigabe]);
 }
 
@@ -664,14 +724,18 @@ if ($aktion === 'freigabe_erneuern' && $methode === 'POST') {
         }
         fehler('Freigabe nicht gefunden.', 404);
     });
+    protokoll('freigabe_erneuert', ['freigabe' => $freigabe['name']]);
     antwort(['ok' => true, 'freigabe' => $freigabe]);
 }
 
 if ($aktion === 'freigabe_loeschen' && $methode === 'POST') {
     $id = preg_replace('/[^a-f0-9]/', '', (string) (eingabe()['id'] ?? ''));
-    mit_db(function (array &$db) use ($id) {
+    $weg = mit_db(function (array &$db) use ($id) {
+        $weg = array_values(array_filter($db['freigaben'] ?? [], fn($f) => $f['id'] === $id && darf_freigabe($f)))[0] ?? null;
         $db['freigaben'] = array_values(array_filter($db['freigaben'] ?? [], fn($f) => $f['id'] !== $id || !darf_freigabe($f)));
+        return $weg;
     });
+    if ($weg !== null) { protokoll('freigabe_geloescht', ['freigabe' => $weg['name']]); }
     antwort(['ok' => true]);
 }
 
@@ -689,6 +753,7 @@ if ($aktion === 'foto_loeschen' && $methode === 'POST') {
         return $a;
     });
     foto_dateien_loeschen($nr, $fotoNr);
+    protokoll('foto_geloescht', ['album' => $nr, 'titel' => $album['titel'], 'foto' => $fotoNr]);
     antwort(['ok' => true, 'album' => $album]);
 }
 
@@ -712,6 +777,7 @@ if ($aktion === 'reihenfolge' && $methode === 'POST') {
         $a['fotos'] = array_merge($neu, array_values($nachNr));
         return $a;
     });
+    protokoll('reihenfolge_geaendert', ['album' => $nr, 'titel' => $album['titel']]);
     antwort(['ok' => true, 'album' => $album]);
 }
 
@@ -761,6 +827,7 @@ if ($aktion === 'infoseite' && $methode === 'POST') {
         }
         return $db['einstellungen'];
     });
+    protokoll('infoseite_geaendert', ['seite' => ['ueber' => 'Über die App', 'impressum' => 'Impressum', 'datenschutz' => 'Datenschutz'][$seite]]);
     antwort(['ok' => true, 'einstellungen' => $neu]);
 }
 
@@ -769,6 +836,7 @@ if ($aktion === 'passwort' && $methode === 'POST') {
     $alt = (string) ($e['alt'] ?? '');
     $neu = (string) ($e['neu'] ?? '');
     passwort_pruefen_regeln($neu);
+    protokoll_bei_fehler('passwort_fehlgeschlagen');
     $token = mit_db(function (array &$db) use ($alt, $neu) {
         $n = &nutzer_finden($db, (int) ich()['id']);
         if (!password_verify($alt, (string) $n['passwort'])) {
@@ -780,6 +848,7 @@ if ($aktion === 'passwort' && $methode === 'POST') {
         return $n['besitzerToken'];
     });
     session_regenerate_id(true);
+    protokoll('passwort_geaendert', ['weg' => 'selbst unter Konto']);
     antwort(['ok' => true, 'besitzer' => $token]);
 }
 
@@ -790,7 +859,8 @@ if ($aktion === 'reise_speichern' && $methode === 'POST') {
         fehler('Bitte einen Titel eingeben.');
     }
     $nr = isset($e['nr']) ? (int) $e['nr'] : 0;
-    $reise = mit_db(function (array &$db) use ($nr, $titel, $e) {
+    $vorher = null;
+    $reise = mit_db(function (array &$db) use ($nr, $titel, $e, &$vorher) {
         $felder = [
             'titel'    => $titel,
             'text'     => text($e['text'] ?? '', 1200),
@@ -802,6 +872,7 @@ if ($aktion === 'reise_speichern' && $methode === 'POST') {
             foreach ($db['reisen'] as &$r) {
                 if ((int) $r['nr'] === $nr) {
                     if (!darf($r)) { fehler('Diese Route gehört einer anderen Person.', 403); }
+                    $vorher = (array) $r;
                     $r = array_merge($r, $felder);
                     return $r;
                 }
@@ -817,14 +888,28 @@ if ($aktion === 'reise_speichern' && $methode === 'POST') {
         $db['reisen'][] = $neu;
         return $neu;
     });
+    $was = ['route' => (int) $reise['nr'], 'titel' => $reise['titel']];
+    if ($vorher === null) {
+        protokoll('route_angelegt', $was + ['status' => $reise['status'], 'stopps' => count($reise['stopps'])]);
+    } else {
+        if ($vorher['status'] !== $reise['status']) {
+            protokoll('route_status', $was + ['von' => $vorher['status'], 'zu' => $reise['status']]);
+        }
+        if ($f = geaenderte_felder($vorher, $reise, ['titel', 'text', 'stopps'])) {
+            protokoll('route_geaendert', $was + ['felder' => array_map(fn($k) => ['titel' => 'Titel', 'text' => 'Text', 'stopps' => 'Stopps'][$k], $f), 'stopps' => count($reise['stopps'])]);
+        }
+    }
     antwort(['ok' => true, 'reise' => $reise]);
 }
 
 if ($aktion === 'reise_loeschen' && $methode === 'POST') {
     $nr = (int) (eingabe()['nr'] ?? 0);
-    mit_db(function (array &$db) use ($nr) {
+    $weg = mit_db(function (array &$db) use ($nr) {
+        $weg = array_values(array_filter($db['reisen'], fn($r) => (int) $r['nr'] === $nr && darf($r)))[0] ?? null;
         $db['reisen'] = array_values(array_filter($db['reisen'], fn($r) => (int) $r['nr'] !== $nr || !darf($r)));
+        return $weg;
     });
+    if ($weg !== null) { protokoll('route_geloescht', ['route' => $nr, 'titel' => $weg['titel']]); }
     antwort(['ok' => true]);
 }
 
@@ -842,6 +927,7 @@ if ($aktion === 'email' && $methode === 'POST') {
         $n['email'] = $email;
         return $email;
     });
+    protokoll('konto_geaendert', ['felder' => ['E-Mail'], 'von' => adresse_verdeckt((string) $ich['email']), 'zu' => adresse_verdeckt($email)]);
     antwort(['ok' => true, 'email' => $email]);
 }
 
@@ -853,6 +939,7 @@ if ($aktion === 'nickname' && $methode === 'POST') {
         $n['nick'] = $nick;
         return $nick;
     });
+    protokoll('konto_geaendert', ['felder' => ['Nickname'], 'von' => nutzer_name($ich), 'zu' => $nick]);
     antwort(['ok' => true, 'nick' => $nick]);
 }
 
@@ -878,6 +965,8 @@ if ($aktion === 'benachrichtigung') {
             }
             return $alt;
         });
+        $vor = einstellungen_von($ich);
+        protokoll('benachrichtigung_geaendert', array_filter($neu, fn($v, $k) => ($vor[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH) ?: ['felder' => ['Eigene Konten']]);
         antwort(['ok' => true, 'einstellungen' => $neu]);
     }
     antwort(['ok' => true, 'einstellungen' => einstellungen_von($ich), 'geraete' => count($ich['push'] ?? []), 'mail' => mail_eingerichtet(), 'admin' => ist_admin(),
@@ -926,6 +1015,7 @@ if ($aktion === 'einladung_erstellen' && $methode === 'POST') {
         $db['einladungen'][] = ['id' => bin2hex(random_bytes(6)), 'hash' => schluessel_hash($token), 'erstellt' => date('c'), 'bis' => time() + EINLADUNG_TAGE * 86400, 'nick' => $nick];
         return $nick;
     });
+    protokoll('einladung_erstellt', ['fuer' => $nick, 'tage' => EINLADUNG_TAGE, 'vorgang' => vorgang(schluessel_hash($token))]);
     // der Link selbst wird nur jetzt gezeigt; gespeichert ist nur seine Prüfsumme
     antwort(['ok' => true, 'link' => basis_url() . $token, 'tage' => EINLADUNG_TAGE, 'nick' => $nick]);
 }
@@ -936,6 +1026,7 @@ if ($aktion === 'einladung_loeschen' && $methode === 'POST') {
     mit_db(function (array &$db) use ($id) {
         $db['einladungen'] = array_values(array_filter($db['einladungen'], fn($e) => $e['id'] !== $id));
     });
+    protokoll('einladung_zurueckgezogen');
     antwort(['ok' => true]);
 }
 
@@ -955,6 +1046,7 @@ if ($aktion === 'konto_loeschen' && $methode === 'POST') {
         $n['besitzerToken'] = freigabe_token();
         $db['resets'] = array_values(array_filter($db['resets'], fn($r) => (int) $r['nutzer'] !== $id));
     });
+    protokoll('konto_geloescht', ['betrifft' => $id, 'endgueltigInTagen' => LOESCH_TAGE]);
     antwort(['ok' => true]);
 }
 
@@ -986,6 +1078,8 @@ if ($aktion === 'konto_aendern' && $methode === 'POST') {
         }
         return nutzer_info($n) + ['benachrichtigung' => einstellungen_von($n), 'geraete' => count($n['push'] ?? [])];
     });
+    $f = array_map(fn($k) => ['nick' => 'Nickname', 'email' => 'E-Mail', 'passwort' => 'Passwort', 'benachrichtigung' => 'Benachrichtigungen'][$k], array_values(array_filter(['nick', 'email', 'passwort', 'benachrichtigung'], fn($k) => !empty($e[$k]))));
+    protokoll('konto_geaendert', ['betrifft' => $id, 'betrifftName' => $info['nick'], 'felder' => $f, 'weg' => 'durch den Admin']);
     antwort(['ok' => true, 'konto' => $info]);
 }
 
@@ -999,6 +1093,7 @@ if ($aktion === 'konto_wiederherstellen' && $methode === 'POST') {
         }
         unset($n['geloescht']);
     });
+    protokoll('konto_wiederhergestellt', ['betrifft' => $id]);
     antwort(['ok' => true]);
 }
 
@@ -1027,14 +1122,26 @@ if ($aktion === 'mail_speichern' && $methode === 'POST') {
         // leer gelassen: bisheriges Passwort behalten
         'passwort' => $pw !== '' ? $pw : (string) ($alt['passwort'] ?? ''),
     ]);
+    protokoll('mailversand_eingestellt', ['server' => $host, 'port' => $port, 'passwortNeu' => $pw !== '']);
     antwort(['ok' => true]);
 }
 
 if ($aktion === 'mail_test' && $methode === 'POST') {
     admin_pruefen();
     $an = (string) ich()['email'];
-    mail_senden($an, 'Testnachricht', "Der E-Mail-Versand der Website funktioniert.\n\n" . basis_url() . "\n");
+    mail_senden($an, 'Testnachricht', "Der E-Mail-Versand der Website funktioniert.\n\n" . basis_url() . "\n", ['zweck' => 'Testnachricht'], ich());
     antwort(['ok' => true, 'an' => $an]);
+}
+
+/* Admin: Protokoll lesen, neueste zuerst */
+if ($aktion === 'protokoll') {
+    admin_pruefen();
+    $liste = array_slice(array_filter(explode(',', (string) ($_GET['ereignisse'] ?? '')), fn($x) => preg_match('/^[a-z_]{3,40}$/', $x)), 0, 40);
+    $anzahl = 100;
+    $e = protokoll_lesen(['konto' => (int) ($_GET['konto'] ?? 0), 'vorgang' => preg_replace('/[^a-f0-9]/', '', (string) ($_GET['vorgang'] ?? '')),
+        'ereignisse' => $liste, 'vor' => (string) ($_GET['vor'] ?? '')], $anzahl);
+    antwort(['ok' => true, 'eintraege' => array_slice($e, 0, $anzahl), 'mehr' => count($e) > $anzahl, 'tage' => PROTOKOLL_TAGE,
+        'konten' => array_map(fn($n) => ['id' => (int) $n['id'], 'nick' => nutzer_name($n)], db_lesen()['nutzer'])]);
 }
 
 if ($aktion === 'ort') {

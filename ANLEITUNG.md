@@ -152,6 +152,14 @@ In der Kontenliste ein Konto nach links wischen → **Löschen** gedrückt halte
 
 Das Admin-Konto legt keine Alben oder Routen an und ändert keine. Es sieht alle Inhalte (Alben öffnen sich als Vorschau) und kann Freigabelinks für alle Alben verwalten.
 
+### Protokoll
+
+Unter **Einstellungen → Protokoll** (nur Admin) stehen alle Ereignisse, das neueste oben: Anmeldungen, jeder Schritt von „Passwort vergessen“, E-Mails, Änderungen an Alben, Routen, Freigaben und Konten sowie Fehler. **Aktualisieren** holt den neuesten Stand. Ein Eintrag zeigt nach dem Antippen alle Angaben, **Ganzen Vorgang zeigen** alle Schritte zu einem Link.
+
+Dieselben Zeilen liegen auf dem Server in `storage/protokoll/JJJJ-MM.log`, dort steht das neueste unten. Jedes Ereignis wird sofort geschrieben und nach 90 Tagen gelöscht. Passwörter, Links und IP-Adressen werden nicht festgehalten, E-Mail-Adressen nur angedeutet.
+
+„An Mailserver übergeben“ heißt: Der Mailserver hat die Nachricht angenommen. Ob sie im Posteingang oder im Spam-Ordner landet, entscheidet der Anbieter der empfangenden Person.
+
 ### Alben und Routen löschen
 
 In der Liste unter Alben bzw. Routen eine Zeile nach links wischen und **Löschen** gedrückt halten, bis der Balken voll ist. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.

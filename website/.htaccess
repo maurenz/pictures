@@ -26,7 +26,7 @@ Options -Indexes
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
   RewriteRule (^|/)storage(/|$) - [F,L]
   # Hilfsdateien der Verwaltung nur einbinden, nie direkt aufrufen
-  RewriteRule ^admin/(lib|konten|mitteilungen)\.php$ - [F,L]
+  RewriteRule ^admin/(lib|konten|mitteilungen|protokoll)\.php$ - [F,L]
   # in Medien- und Datenordnern nie Skripte ausführen
   RewriteRule ^(media|data)/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|shtml)$ - [F,L,NC]
   # versteckte Dateien (.git, .env, …) nie ausliefern

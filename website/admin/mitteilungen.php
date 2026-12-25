@@ -219,7 +219,7 @@ function mitteilungen_verschicken(): void
                 ]);
             }
             if ($e['mailNeu'] && mail_eingerichtet()) {
-                mail_versuchen((string) $n['email'], "Neues Album von $von: {$a['titel']}",
+                mail_versuchen($n, 'Neues Album', "Neues Album von $von: {$a['titel']}",
                     "Hallo " . nutzer_name($n) . ",\n\n$von hat ein neues Album veröffentlicht:\n\n"
                     . $a['titel'] . ($ort !== '' ? " ($ort)" : '') . "\n$link\n\n"
                     . "Diese Mail kannst du unter Einstellungen → Benachrichtigungen abbestellen.\n\nViele Grüße\n$seite\n");
@@ -242,7 +242,7 @@ function mitteilungen_verschicken(): void
             $text = "{$r['titel']} führt nach $treffer – dort warst du auch.";
             $gesendet = !empty($n['push']) && push_an_nutzer($n, ['titel' => "Route von $von", 'text' => $text, 'url' => './#/reise/' . (int) $r['nr'], 'tag' => 'reise-' . (int) $r['nr']]);
             if (!$gesendet && mail_eingerichtet()) {
-                mail_versuchen((string) $n['email'], "Route von $von: {$r['titel']}",
+                mail_versuchen($n, 'Route an meinen Orten', "Route von $von: {$r['titel']}",
                     "Hallo " . nutzer_name($n) . ",\n\n$von hat die Route „{$r['titel']}“ veröffentlicht. Sie führt nach $treffer – dort warst du auch.\n\n{$basis}#/reise/" . (int) $r['nr'] . "\n\nViele Grüße\n$seite\n");
             }
         }
@@ -263,7 +263,7 @@ function mitteilungen_verschicken(): void
             continue;
         }
         $zeilen = array_map(fn($a) => '– ' . $a['titel'] . ' (' . ($namen[(int) ($a['nutzer'] ?? 0)] ?? '') . ")\n  " . $basis . '#/album/' . (int) $a['nr'], $neu);
-        mail_versuchen((string) $n['email'], 'Diese Woche: ' . count($neu) . (count($neu) === 1 ? ' neues Album' : ' neue Alben'),
+        mail_versuchen($n, 'Wochenzusammenfassung', 'Diese Woche: ' . count($neu) . (count($neu) === 1 ? ' neues Album' : ' neue Alben'),
             "Hallo " . nutzer_name($n) . ",\n\ndiese Woche neu:\n\n" . implode("\n", $zeilen)
             . "\n\nDie Zusammenfassung kannst du unter Einstellungen → Benachrichtigungen abbestellen.\n\nViele Grüße\n$seite\n");
     }
@@ -298,11 +298,13 @@ function entfernung_km(float $a1, float $o1, float $a2, float $o2): float
 }
 
 /** Mail senden, Fehler nur protokollieren (Hintergrundversand) */
-function mail_versuchen(string $an, string $betreff, string $text): void
+function mail_versuchen(array $konto, string $zweck, string $betreff, string $text): void
 {
     try {
-        smtp_senden(mail_lesen(), $an, $betreff, $text);
+        $r = smtp_senden(mail_lesen(), (string) $konto['email'], $betreff, $text);
+        protokoll('mail_gesendet', ['zweck' => $zweck, 'an' => (string) $konto['email']] + $r, $konto);
     } catch (Throwable $e) {
+        protokoll('mail_fehler', ['zweck' => $zweck, 'an' => (string) $konto['email'], 'grund' => $e->getMessage()], $konto);
         error_log('Benachrichtigung per Mail: ' . $e->getMessage());
     }
 }

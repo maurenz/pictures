@@ -34,6 +34,7 @@ function antwort(array $daten, int $code = 200): never
 
 function fehler(string $text, int $code = 400): never
 {
+    protokoll_fehler($text);
     antwort(['ok' => false, 'fehler' => $text], $code);
 }
 
@@ -835,5 +836,6 @@ Stand: [Monat Jahr]
 TXT;
 }
 
+require __DIR__ . '/protokoll.php';
 require __DIR__ . '/konten.php';
 require __DIR__ . '/mitteilungen.php';

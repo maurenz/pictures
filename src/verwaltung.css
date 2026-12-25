@@ -276,3 +276,19 @@
 .vw .schalter-zeile input:focus-visible + .zs { outline: 2px solid var(--orange); outline-offset: 2px; }
 .vw .geraet { display: flex; flex-direction: column; gap: 12px; }
 .vw .konto-zeile .pfeil-r { font-size: 22px; color: var(--grau); padding-right: 4px; }
+
+/* Protokoll */
+.vw .prot { gap: 16px; }
+.vw .prot-liste .label { margin: 18px 0 6px; }
+.vw .prot-eintrag { border-top: 1px solid var(--linie); }
+.vw .prot-zeile { display: grid; grid-template-columns: 66px minmax(0, 1fr); align-items: baseline; gap: 10px; width: 100%; min-height: 52px; padding: 10px 0; text-align: left; }
+.vw .prot-zeit { font-size: 13px; color: var(--grau); }
+.vw .prot-zeile .mitte { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vw .prot-zeile .titel { font-size: 16px; }
+.vw .prot-zeile .unter { font-size: 13px; line-height: 1.35; color: var(--grau); overflow-wrap: anywhere; }
+.vw .prot-zeile.fehler .titel { color: var(--rot); }
+.vw .prot-felder { padding: 0 0 14px 76px; }
+.vw .prot-felder dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0; font-size: 13px; }
+.vw .prot-felder dt { color: var(--grau); }
+.vw .prot-felder dd { margin: 0; overflow-wrap: anywhere; }
+.vw .prot-spur { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
