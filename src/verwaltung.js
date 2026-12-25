@@ -1072,6 +1072,40 @@ async function mailAnsicht() {
     navigation('mail'));
 }
 
+/* ---------- Admin: Text einer Infoseite ---------- */
+
+const INFOSEITEN = { ueber: ['Über die App', 'ueberApp', 6000], impressum: ['Impressum', 'impressum', 12000], datenschutz: ['Datenschutz', 'datenschutz', 30000] };
+
+function infoseiteAnsicht(key) {
+  if (!istAdmin()) { seite(h('div', { class: 'login' }, h('p', { text: 'Nur für den Admin.' }))); return; }
+  const [titel, schluessel, max] = INFOSEITEN[key];
+  const stand = STAND.einstellungen || {};
+  const P = window.Pictures || {};
+  const geaendert = () => { ungespeichert = true; };
+  const text = h('textarea', { class: 'info-text', rows: '18', maxlength: String(max), oninput: geaendert });
+  text.value = stand[schluessel] || (key === 'ueber' && P.ueberStandard ? P.ueberStandard() : '');
+  const kontakt = key === 'ueber' ? h('input', { type: 'email', inputmode: 'email', autocapitalize: 'off', autocomplete: 'off', value: stand.kontakt || '', oninput: geaendert }) : null;
+  const speichernKnopf = h('button', { type: 'submit', class: 'knopf voll', text: 'Speichern' });
+  const speichern = async () => {
+    speichernKnopf.disabled = true;
+    try {
+      const r = await api('infoseite', { daten: { seite: key, text: text.value, ...(kontakt ? { kontakt: kontakt.value.trim() } : {}) } });
+      ungespeichert = false;
+      STAND.einstellungen = r.einstellungen;
+      if (P.seitenSetzen) P.seitenSetzen(r.einstellungen);
+      meldung('Gespeichert.');
+      location.hash = `#/einstellungen/${key}`;
+    } catch (err) { meldung(err.message, 'fehler'); speichernKnopf.disabled = false; }
+  };
+  seite(h('form', { onsubmit: ev => { ev.preventDefault(); speichern(); } },
+    h('header', { class: 'vw-kopf' }, h('h1', { text: titel })),
+    h('div', { class: 'formular' },
+      feld('Text', text),
+      h('p', { class: 'hinweis', text: `Absätze durch eine Leerzeile trennen. Öffentlich sichtbar.${key === 'ueber' ? ' Leer lassen setzt den ursprünglichen Text zurück.' : ''}` }),
+      kontakt ? feld('Kontakt-E-Mail', kontakt, 'optional, öffentlich sichtbar') : null),
+    h('div', { class: 'vw-leiste' }, speichernKnopf)));
+}
+
 /* ---------- Ohne Anmeldung: Einladung annehmen, neues Passwort ---------- */
 
 function nachAnmeldung(r) {
@@ -1469,6 +1503,7 @@ async function zeigen(ziel, ansicht) {
     else if (s === 'nutzer') nutzerAnsicht(Number(ansicht.nr));
     else if (s === 'benachrichtigungen') benachrichtigungAnsicht();
     else if (s === 'mail') mailAnsicht();
+    else if (s.startsWith('info-')) infoseiteAnsicht(s.slice(5));
     else listeAnsicht();
   } catch (err) {
     if (ZIEL === ziel) seite(h('div', { class: 'login' }, h('h1', { text: 'Fehler' }), h('p', { text: err.message })));

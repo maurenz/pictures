@@ -491,7 +491,7 @@ function exportieren_fuer(array $db, ?array $freigabe, string $ziel): void
     $export = [
         'erzeugt' => date('c'),
         'seiten'  => [
-            'ueber'       => (string) ($e['ueber'] ?? ''),
+            'ueberApp'    => (string) ($e['ueberApp'] ?? ''),
             'kontakt'     => (string) ($e['kontakt'] ?? ''),
             'impressum'   => (string) ($e['impressum'] ?? ''),
             'datenschutz' => (string) ($e['datenschutz'] ?? ''),

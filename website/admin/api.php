@@ -732,22 +732,36 @@ if ($aktion === 'titelbild' && $methode === 'POST') {
     antwort(['ok' => true]);
 }
 
-if ($aktion === 'einstellungen' && $methode === 'POST') {
+/* Admin: Text einer Infoseite (Über die App, Impressum, Datenschutz) ändern; die anderen bleiben unberührt */
+if ($aktion === 'infoseite' && $methode === 'POST') {
     admin_pruefen();
     $e = eingabe();
-    $kontakt = text($e['kontakt'] ?? '', 200);
-    if ($kontakt !== '' && !filter_var($kontakt, FILTER_VALIDATE_EMAIL)) {
+    $seite = (string) ($e['seite'] ?? '');
+    // „Über die App“ liegt unter eigenem Schlüssel: „ueber“ kann noch einen alten „Über mich“-Text enthalten
+    $felder = ['ueber' => ['ueberApp', 6000], 'impressum' => ['impressum', 12000], 'datenschutz' => ['datenschutz', 30000]];
+    if (!isset($felder[$seite])) {
+        fehler('Unbekannte Seite.');
+    }
+    [$feld, $max] = $felder[$seite];
+    if (mb_strlen(trim(str_replace("\r\n", "\n", (string) ($e['text'] ?? '')))) > $max) {
+        fehler("Der Text ist zu lang (höchstens $max Zeichen).");
+    }
+    $text = text($e['text'] ?? '', $max);
+    if ($text === '' && $seite !== 'ueber') {
+        fehler('Impressum und Datenschutz dürfen nicht leer sein.');
+    }
+    $kontakt = $seite === 'ueber' ? text($e['kontakt'] ?? '', 200) : null;
+    if ($kontakt !== null && $kontakt !== '' && !filter_var($kontakt, FILTER_VALIDATE_EMAIL)) {
         fehler('Die Kontaktadresse ist keine gültige E-Mail-Adresse.');
     }
-    mit_db(function (array &$db) use ($e, $kontakt) {
-        $db['einstellungen'] = [
-            'ueber'       => text($e['ueber'] ?? '', 6000),
-            'kontakt'     => $kontakt,
-            'impressum'   => text($e['impressum'] ?? '', 12000),
-            'datenschutz' => text($e['datenschutz'] ?? '', 30000),
-        ];
+    $neu = mit_db(function (array &$db) use ($feld, $text, $kontakt) {
+        $db['einstellungen'][$feld] = $text;
+        if ($kontakt !== null) {
+            $db['einstellungen']['kontakt'] = $kontakt;
+        }
+        return $db['einstellungen'];
     });
-    antwort(['ok' => true]);
+    antwort(['ok' => true, 'einstellungen' => $neu]);
 }
 
 if ($aktion === 'passwort' && $methode === 'POST') {

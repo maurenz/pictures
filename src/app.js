@@ -2706,7 +2706,9 @@ new MutationObserver(liste => {
   if (relevant) markierenGeplant = requestAnimationFrame(() => { markierenGeplant = 0; neuMarkieren(); });
 }).observe(document.documentElement, { childList: true, subtree: true });
 
-window.Pictures = { pushStatus, pushAktivieren, pushAbschalten, badgeNeu: () => ungesehenLaden() };
+window.Pictures = { pushStatus, pushAktivieren, pushAbschalten, badgeNeu: () => ungesehenLaden(),
+  // Infoseiten: Standardtext und Übernahme nach dem Speichern
+  ueberStandard: () => UEBER_TEXT, seitenSetzen: s => { DATEN.seiten = { ...DATEN.seiten, ...s }; } };
 
 function albumOeffnen(nr, fotoNr) {
   // Link auf ein Album einer anderen Person: Auswahl auf „Alle“ zurücksetzen
@@ -2819,7 +2821,7 @@ Zugang zum Hochladen gibt es nur per Einladung.`;
 
 function textInhalt(key) {
   const s = DATEN.seiten || {};
-  const innen = h('div', { class: 'textseite-innen' }, h('h1', { text: TEXTSEITEN[key] }), h('div', { class: 'text', text: key === 'ueber' ? UEBER_TEXT : s[key] || '' }));
+  const innen = h('div', { class: 'textseite-innen' }, h('h1', { text: TEXTSEITEN[key] }), h('div', { class: 'text', text: key === 'ueber' ? s.ueberApp || UEBER_TEXT : s[key] || '' }));
   if (key === 'ueber' && s.kontakt) {
     innen.append(h('p', { class: 'text', style: { marginTop: '28px' } }, 'Kontakt: ', h('a', { href: `mailto:${s.kontakt}`, text: s.kontakt })));
   }
@@ -2846,6 +2848,10 @@ const UNTERSEITEN = {
   ueber: { tiefe: 1, text: true },
   impressum: { tiefe: 1, text: true },
   datenschutz: { tiefe: 1, text: true },
+  // Admin: Texte der drei Infoseiten bearbeiten
+  'ueber-bearbeiten': { tiefe: 2, vw: 'info-ueber', eltern: 'ueber', voll: true },
+  'impressum-bearbeiten': { tiefe: 2, vw: 'info-impressum', eltern: 'impressum', voll: true },
+  'datenschutz-bearbeiten': { tiefe: 2, vw: 'info-datenschutz', eltern: 'datenschutz', voll: true },
   album: { tiefe: 2, vw: 'album', eltern: 'alben', voll: true },
   reise: { tiefe: 2, vw: 'reise', eltern: 'reisen', voll: true },
 };
@@ -2885,7 +2891,8 @@ function unterseiteZeigen(key, nrText) {
   const inhalt = h('div', { class: def.vw ? 'unterseite-inhalt vw' : 'unterseite-inhalt' });
   const el = h('section', { class: `unterseite${def.voll ? ' voll' : ''}` },
     h('div', { class: 'unterseite-kopf' },
-      h('button', { class: 'icon-knopf', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = zurueckZu; } })),
+      h('button', { class: 'icon-knopf', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = zurueckZu; } }),
+      def.text && app.besitzer && (meinKonto() || {}).rolle === 'admin' ? h('a', { class: 'unterseite-bearbeiten', href: `#/einstellungen/${key}-bearbeiten`, text: 'Bearbeiten' }) : null),
     h('div', { class: 'unterseite-scroll' }, inhalt));
   Object.assign(el, { kennung, key, tiefe: def.tiefe, inhalt, hash: location.hash, editor: !!def.voll });
   zurueckWischen(el, () => { location.hash = zurueckZu; });
