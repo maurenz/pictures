@@ -1,4 +1,5 @@
 /* Foto-Portfolio · öffentliche Website */
+import { anleitungBauen } from './anleitung.js';
 import { geoOrthographic, geoPath, geoDistance, geoContains, geoCentroid } from 'd3-geo';
 import { feature, merge } from 'topojson-client';
 import ISO from './iso.json';
@@ -1824,6 +1825,7 @@ function einstellungenBauen() {
   const dunkel = h('div', { class: 'einst-zeile' }, h('span', { id: 'einst-dunkel', text: 'Dunkles Design' }), schalter);
   const info = gruppe('Info', zeile('Über die App', '#/einstellungen/ueber'), zeile('Impressum', '#/einstellungen/impressum'), zeile('Datenschutz', '#/einstellungen/datenschutz'));
   const el = h('div', { class: 'einst' }, h('h1', { text: 'Einstellungen' }));
+  const anleitung = h('div', { class: 'einst-gruppe einst-anleitung' }, zeile('Anleitung', '#/einstellungen/anleitung'));
   app.einstEl = el;
 
   if (app.besitzer) {
@@ -1836,7 +1838,7 @@ function einstellungenBauen() {
       speicher.weg('ich');
       location.reload();
     } });
-    el.append(...[h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }),
+    el.append(...[h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }), anleitung,
       gruppe('Verwaltung', zeile('Alben', '#/einstellungen/alben'), zeile('Routen', '#/einstellungen/reisen'), zeile('Freigaben', '#/einstellungen/freigaben')),
       ich && ich.rolle === 'admin' ? gruppe('Admin', zeile('Konten und Einladungen', '#/einstellungen/konten'), zeile('E-Mail-Versand', '#/einstellungen/mail')) : null,
       gruppe('Persönlich', zeile('Konto', '#/einstellungen/konto'),
@@ -1900,7 +1902,7 @@ function einstellungenBauen() {
     meldung, los,
     h('button', { class: 'einst-vergessen', type: 'button', text: 'Passwort vergessen?', onclick: vergessen }),
     vergessenText);
-  el.append(gruppe('Anmelden', form), info, gruppe('Darstellung', dunkel));
+  el.append(anleitung, gruppe('Anmelden', form), info, gruppe('Darstellung', dunkel));
   return el;
 }
 
@@ -2607,7 +2609,7 @@ const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator
 function meinKonto() { try { return JSON.parse(speicher.lies('ich') || 'null'); } catch { return null; } }
 
 async function tokenApi(aktion, daten) {
-  const r = await fetch(`admin/api.php?aktion=${aktion}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ besitzer: app.besitzer, ...daten }) });
+  const r = await fetch(`admin/api.php?aktion=${aktion}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ besitzer: speicher.lies('besitzer'), ...daten }) });
   const j = await r.json().catch(() => null);
   if (!r.ok || !j || !j.ok) throw new Error((j && j.fehler) || `Fehler ${r.status}`);
   return j;
@@ -2805,6 +2807,10 @@ function albumEntfernen() {
 /* Textseiten                                                          */
 /* ================================================================== */
 
+function anleitungInhalt() {
+  return anleitungBauen(h, { admin: !!app.besitzer && (meinKonto() || {}).rolle === 'admin', version: VERSION, pfeilIcon: 'pfeil' });
+}
+
 const TEXTSEITEN = {
   ueber: 'Über die App',
   impressum: 'Impressum',
@@ -2845,6 +2851,7 @@ const UNTERSEITEN = {
   // aus E-Mail bzw. Einladungslink, ohne Anmeldung
   einladung: { tiefe: 1, vw: 'einladung', schluessel: true },
   passwort: { tiefe: 1, vw: 'passwort', schluessel: true },
+  anleitung: { tiefe: 1, bauen: anleitungInhalt },
   ueber: { tiefe: 1, text: true },
   impressum: { tiefe: 1, text: true },
   datenschutz: { tiefe: 1, text: true },
@@ -2909,7 +2916,8 @@ function unterseiteZeigen(key, nrText) {
   }
   app.unterseite = el;
   requestAnimationFrame(verlaufPruefen);
-  if (def.text) inhalt.append(textInhalt(key));
+  if (def.bauen) inhalt.append(def.bauen());
+  else if (def.text) inhalt.append(textInhalt(key));
   else {
     inhalt.append(h('p', { class: 'unterseite-laedt', text: 'Lädt …' }));
     verwaltungLaden().then(V => { if (app.unterseite === el) V.zeigen(inhalt, { seite: def.vw, nr }); })
