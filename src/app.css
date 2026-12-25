@@ -411,6 +411,40 @@ html.reise-offen { overflow: hidden; }
 .unterseite.rein { animation: von-rechts .4s var(--aus) both; }
 .unterseite.raus { animation: nach-rechts .34s cubic-bezier(.4, 0, .6, 1) both; pointer-events: none; }
 .unterseite-kopf { flex: none; display: flex; align-items: center; min-height: 54px; padding: 10px 8px 0; }
+/* ---------- Anleitung ---------- */
+.einst-anleitung { margin-top: 18px; }
+.anleitung h1 { margin-bottom: 14px; }
+.anl-kapitel { border-bottom: 1px solid #eee; }
+.anl-kapitel h2 { margin: 0; font-size: 17px; font-weight: 400; }
+.anl-kapitel h2 button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 54px; text-align: left; }
+.anl-kapitel h2 .pfeil { display: flex; color: #9a9a9a; transform: rotate(90deg); transition: transform .25s var(--aus); }
+.anl-kapitel h2 button[aria-expanded="true"] { font-weight: 600; }
+.anl-kapitel h2 button[aria-expanded="true"] .pfeil { transform: rotate(-90deg); }
+.anl-inhalt { padding: 4px 0 26px; }
+.anl-schritt + .anl-schritt { margin-top: 32px; }
+.anl-schritt h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+.anl-bild { position: relative; overflow: hidden; max-width: 440px; border: 1px solid #dcdcdc; border-radius: 14px; background: #f7f7f7; }
+.anl-bild img { width: 100%; height: 100%; }
+.anl-bild svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.anl-schritt ul { margin: 12px 0 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.4; }
+.anl-schritt li { position: relative; padding: 3px 0 3px 16px; }
+.anl-schritt li:not(.mit-nr)::before { content: ''; position: absolute; left: 2px; top: 12px; width: 5px; height: 5px; border-radius: 50%; background: var(--schwarz); }
+.anl-schritt li.mit-nr { display: flex; align-items: flex-start; gap: 10px; padding-left: 0; }
+.anl-nr { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: var(--schwarz); font-size: 13px; font-weight: 700; }
+.g-tipp, .g-punkt { fill: rgba(255, 106, 19, .45); stroke: var(--orange); stroke-width: 2.5; }
+.g-spur { fill: rgba(255, 255, 255, .5); stroke: var(--orange); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.g-welle, .g-halten { fill: none; stroke: var(--orange); stroke-width: 2; transform-box: fill-box; transform-origin: center; }
+.g-linie, .g-kontur { fill: none; stroke: var(--orange); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.g-kontur { stroke: #fff; stroke-width: 7.5; }
+.g-nr { fill: var(--orange); stroke: #fff; stroke-width: 2; }
+.g-zahl { fill: var(--schwarz); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.g-rahmen { fill: none; stroke: var(--orange); stroke-width: 2.5; }
+.g-welle { animation: g-welle 2.2s ease-out infinite; }
+.g-laeuft { animation: g-zug 2.6s var(--ease) infinite; }
+@keyframes g-welle { 0%, 20% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes g-zug { 0%, 18% { transform: none; opacity: 1; } 68%, 80% { transform: translate(var(--dx), var(--dy)); opacity: 1; } 92%, 100% { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .g-welle, .g-laeuft { animation: none; } .anl-kapitel h2 .pfeil { transition: none; } }
+
 .unterseite-bearbeiten { margin-left: auto; padding: 12px 16px; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
 .unterseite-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: var(--leiste); }
 /* kein Innenabstand: die haftende Knopfleiste bringt den Abstand zum Rand selbst mit, sonst bleibt darunter ein Spalt offen */
