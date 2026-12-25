@@ -99,6 +99,9 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   hängen so nicht am Dokument-Scroll (iOS verschob sie sonst mitten in die Seite). Am Desktop scrollt das Dokument.
 - Teilen: `teilen()` in `app.js` (Web Share, sonst Link kopieren), Wischen in den Listen über `window.Pictures.teilen`. Geteilt wird immer
   die Adresse ohne Kontoschlüssel; Alben „Mit Link“ mit dem Freigabelink (`?f=`).
+- „Neu“ ist für ein Konto nur (`ungesehen_fuer`): online, von anderen, nach der Registrierung, noch nicht geöffnet. Danach richten sich Zahl,
+  orange Markierung und Versand. Beim Admin zählen seine privaten Konten als eigene (`eigeneKonten`, wählbar unter Benachrichtigungen).
+  Ein Push-Abo gehört dem angemeldeten Konto (`pushZuordnen`, `pushTrennen`).
 - Anleitung (`#/einstellungen/anleitung`, `src/anleitung.js`): Kapitel und Stichworte dort, Bilder und Gestenpositionen aus
   `python3 tools/anleitung/bilder.py` (startet eine Wegwerf-Kopie mit erfundenen Daten). Nach sichtbaren Änderungen an der
   Oberfläche neu ausführen, dann `./build.sh`. Keine echten Fotos verwenden, das Repository ist öffentlich.

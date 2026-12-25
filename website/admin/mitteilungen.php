@@ -76,14 +76,36 @@ function mitteilungen_migrieren(array &$db): void
     unset($r);
 }
 
+/** Ab wann Inhalte für dieses Konto neu sind: alles vor der Registrierung gilt als bekannt */
+function neu_ab(array $n): int
+{
+    return (int) ($n['gesehenAb'] ?? strtotime((string) ($n['erstellt'] ?? 'now')));
+}
+
+/** Konten derselben Person: das eigene, beim Admin zusätzlich die unter „Meine eigenen Konten“ gewählten.
+ *  Ohne Auswahl gilt das älteste Konto neben dem Admin als sein privates (so entsteht es bei der Einrichtung). */
+function eigene_konten(array $db, array $n): array
+{
+    $ids = [(int) $n['id']];
+    if (($n['rolle'] ?? '') !== 'admin') {
+        return $ids;
+    }
+    if (is_array($n['eigeneKonten'] ?? null)) {
+        return array_values(array_unique(array_merge($ids, array_map('intval', $n['eigeneKonten']))));
+    }
+    $andere = array_map(fn($x) => (int) $x['id'], array_filter($db['nutzer'], fn($x) => ($x['rolle'] ?? '') !== 'admin'));
+    return $andere ? [...$ids, min($andere)] : $ids;
+}
+
 /** Öffentliche Alben anderer Personen, die dieses Konto noch nicht geöffnet hat */
 function ungesehen_fuer(array $db, array $n): array
 {
-    $ab = (int) ($n['gesehenAb'] ?? strtotime((string) ($n['erstellt'] ?? 'now')));
+    $ab = neu_ab($n);
+    $eigene = eigene_konten($db, $n);
     $gesehen = array_flip(array_map('intval', $n['gesehen'] ?? []));
     $liste = [];
     foreach ($db['alben'] as $a) {
-        if (($a['status'] ?? '') !== 'online' || empty($a['fotos']) || (int) ($a['nutzer'] ?? 0) === (int) $n['id']) {
+        if (($a['status'] ?? '') !== 'online' || empty($a['fotos']) || in_array((int) ($a['nutzer'] ?? 0), $eigene, true)) {
             continue;
         }
         if (besitzer_geloescht($db, $a) || (int) ($a['sichtbarSeit'] ?? 0) <= $ab || isset($gesehen[(int) $a['nr']])) {
@@ -177,7 +199,12 @@ function mitteilungen_verschicken(): void
         $von = $namen[(int) ($a['nutzer'] ?? 0)] ?? 'Jemand';
         $ort = trim((string) ($a['ort']['name'] ?? ''));
         foreach ($db['nutzer'] as $n) {
-            if (!empty($n['geloescht']) || (int) $n['id'] === (int) ($a['nutzer'] ?? 0)) {
+            if (!empty($n['geloescht'])) {
+                continue;
+            }
+            // nur, was für dieses Konto wirklich neu ist: nicht eigene, nicht schon geöffnete, nichts von vor der Registrierung
+            $ungesehen = ungesehen_fuer($db, $n);
+            if (!in_array((int) $a['nr'], $ungesehen, true)) {
                 continue;
             }
             $e = einstellungen_von($n);
@@ -188,7 +215,7 @@ function mitteilungen_verschicken(): void
                     'text'  => $a['titel'] . ($ort !== '' ? " · $ort" : ''),
                     'url'   => './#/album/' . (int) $a['nr'],
                     'tag'   => 'album-' . (int) $a['nr'],
-                    'badge' => $e['badge'] ? count(ungesehen_fuer($db, $n)) : null,
+                    'badge' => $e['badge'] ? count($ungesehen) : null,
                 ]);
             }
             if ($e['mailNeu'] && mail_eingerichtet()) {
@@ -204,7 +231,8 @@ function mitteilungen_verschicken(): void
     foreach ($auftrag['reisen'] as $r) {
         $von = $namen[(int) ($r['nutzer'] ?? 0)] ?? 'Jemand';
         foreach ($db['nutzer'] as $n) {
-            if (!empty($n['geloescht']) || (int) $n['id'] === (int) ($r['nutzer'] ?? 0) || !einstellungen_von($n)['routenOrte']) {
+            if (!empty($n['geloescht']) || in_array((int) ($r['nutzer'] ?? 0), eigene_konten($db, $n), true)
+                || (int) ($r['sichtbarSeit'] ?? 0) <= neu_ab($n) || !einstellungen_von($n)['routenOrte']) {
                 continue;
             }
             $treffer = route_an_orten($db, $r, (int) $n['id']);
@@ -227,8 +255,10 @@ function mitteilungen_verschicken(): void
         if ($n === null || !mail_eingerichtet()) {
             continue;
         }
+        $eigene = eigene_konten($db, $n);
+        $seit = max($w['seit'], neu_ab($n));
         $neu = array_filter($db['alben'], fn($a) => ($a['status'] ?? '') === 'online' && !empty($a['fotos'])
-            && (int) ($a['sichtbarSeit'] ?? 0) > $w['seit'] && (int) ($a['nutzer'] ?? 0) !== (int) $n['id'] && !besitzer_geloescht($db, $a));
+            && (int) ($a['sichtbarSeit'] ?? 0) > $seit && !in_array((int) ($a['nutzer'] ?? 0), $eigene, true) && !besitzer_geloescht($db, $a));
         if (!$neu) {
             continue;
         }
