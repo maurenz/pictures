@@ -97,6 +97,9 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   HTTPS erzwungen, Hilfsdateien gesperrt). Neue Mail-Betreffs immer über `mime_kopf()`.
 - Scrollen am Handy (< 960px): das Dokument scrollt nie (`body` fest), jede `.ansicht` scrollt in sich; Kopf und Leiste
   hängen so nicht am Dokument-Scroll (iOS verschob sie sonst mitten in die Seite). Am Desktop scrollt das Dokument.
+- Infoseiten (Über die App, Impressum, Datenschutz): Admin ändert sie über „Bearbeiten“ auf der Seite
+  (`#/einstellungen/<seite>-bearbeiten`, `aktion=infoseite`), gespeichert in `db.einstellungen` (`ueberApp`, `impressum`,
+  `datenschutz`, `kontakt`). `UEBER_TEXT` in `app.js` ist nur noch der Standardtext, solange `ueberApp` leer ist.
 - Routen-Editor: Stoppkarte kompakt (Ort + Notiz-/Entfernen-Symbol, darunter Datum/Anreise, Album; Notiz nur nach
   Tipp). Gedrückt halten (420 ms) → `.stopps.sortieren` klappt alle Karten auf Nummer+Name, gehaltene Karte schief,
   Umsortieren per Ziehen (`stoppSortierbar`). Globus: `.gpunkt.hinten`/`.glabel.hinten` ohne Übergang, Einblend-

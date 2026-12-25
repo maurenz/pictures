@@ -411,6 +411,7 @@ html.reise-offen { overflow: hidden; }
 .unterseite.rein { animation: von-rechts .4s var(--aus) both; }
 .unterseite.raus { animation: nach-rechts .34s cubic-bezier(.4, 0, .6, 1) both; pointer-events: none; }
 .unterseite-kopf { flex: none; display: flex; align-items: center; min-height: 54px; padding: 10px 8px 0; }
+.unterseite-bearbeiten { margin-left: auto; padding: 12px 16px; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
 .unterseite-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: var(--leiste); }
 /* kein Innenabstand: die haftende Knopfleiste bringt den Abstand zum Rand selbst mit, sonst bleibt darunter ein Spalt offen */
 .unterseite.voll .unterseite-scroll { padding-bottom: 0; }

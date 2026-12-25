@@ -61,13 +61,13 @@ Falls `technik-test.php` und der Ordner `_technik-test` noch auf dem Webspace li
 
 ### Schritt 5 · Impressum und Datenschutz ausfüllen
 
-Unter **Einstellungen** sind Vorlagen für Impressum und Datenschutzerklärung vorbereitet:
+Als Admin anmelden, unter **Einstellungen → Info** die Seite (Über die App, Impressum oder Datenschutz) öffnen und oben rechts **Bearbeiten** tippen. Für Impressum und Datenschutzerklärung sind Vorlagen vorbereitet:
 
 - Alle Platzhalter in eckigen Klammern `[ ]` ersetzen.
 - In der Datenschutzerklärung die Speicherdauer der Server-Logdateien eintragen. Sie steht in deinem netcup-Vertrag oder im Control Panel.
 - Die Angaben zum Hoster prüfen: Name und Anschrift von netcup, sowie ob ein Vertrag zur Auftragsverarbeitung (AV-Vertrag) besteht. Den AV-Vertrag kannst du im netcup Customer Control Panel abschließen.
-- Optional „Über mich“ und eine Kontakt-E-Mail eintragen.
-- **Texte speichern** klicken.
+- Optional unter „Über die App“ eine Kontakt-E-Mail eintragen. Ein leerer Text setzt dort den ursprünglichen Text zurück.
+- **Speichern** tippen. Die Änderung ist sofort öffentlich.
 
 Die Vorlagen sind keine Rechtsberatung.
 
