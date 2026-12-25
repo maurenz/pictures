@@ -62,7 +62,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
    (`routenSetzen`), Zeitstrahl und Kacheln zeigen Reisen. `#/reise/<nr>` = Karte (zoombar: Rad, Zwei-Finger, Ziehen, Doppeltipp; Grundansicht = ganze Route ist zugleich kleinster Zoom) + Streifen mit dem ersten Foto je Stopp (`reiseZeigen`). `#/reise/<nr>/<k>` = alle Fotos der Reise als ein Album (`reiseAlbum`: Fotos tragen `quelle` = Quellalbum, Bildpfade nutzen `foto.quelle || album`), die Reise bleibt darunter offen.
    `#/einstellungen` = Anmeldung (E-Mail + Passwort über `admin/api.php`) bzw. Verwaltungslinks. Plus: abgemeldet →
    Einstellungen, angemeldet → „Neues Album“/„Neue Reise“ (Verwaltung). Kein Fuß mehr; Über mich, Impressum,
-   Datenschutz stehen in den Einstellungen. „Dunkles Design“ ist ein Platzhalter ohne Funktion.
+   Datenschutz stehen in den Einstellungen. „Dunkles Design“ ist ein Platzhalter ohne Funktion (Schalter federt zurück).
 11. **Anmeldung:** Passwort plus optionale Anmelde-E-Mail (`db.email`). Ist eine hinterlegt, muss sie passen; die
    erste Anmeldung mit E-Mail übernimmt sie. Ändern in der Verwaltung (Einstellungen, mit Passwort). „Passwort
    vergessen“ per Mail gibt es noch nicht (siehe `docs/IDEEN.md`).
@@ -85,7 +85,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Konto löschen = `geloescht` setzen (Login gesperrt, Inhalte im Export ausgeblendet); `konten_aufraeumen()`
   entfernt nach `LOESCH_TAGE` Konto, Alben (mit `media/<nr>`), Routen, Freigaben. Kurzlinks `domain/<schlüssel>`
   (Rewrite in `.htaccess` → `index.html`, `start()` fragt `schluessel_art` und leitet auf `#/einstellungen/...`).
-  Verwaltungslisten: `wischZeile()` (nach links wischen → Aktion dahinter, `gesperrt` federt zurück).
+  Verwaltungslisten: `wischZeile()` (nach links wischen → Aktionen dahinter, ohne `loeschen` federt sie zurück).
 - Benachrichtigungen (`website/admin/mitteilungen.php`): `sichtbarSeit` wird beim Schreiben gestempelt, sobald ein
   Album online + mit Fotos ist; gemeldet wird `MELDEN_NACH` Sekunden nach dem letzten Foto (`fotosZeit`), lazy über
   `aktion=puls` (Website ruft es beim Öffnen auf; Cronjob empfohlen). Web-Push ohne Bibliothek (RFC 8291 aes128gcm,
@@ -102,6 +102,15 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 - „Neu“ ist für ein Konto nur (`ungesehen_fuer`): online, von anderen, nach der Registrierung, noch nicht geöffnet. Danach richten sich Zahl,
   orange Markierung und Versand. Beim Admin zählen seine privaten Konten als eigene (`eigeneKonten`, wählbar unter Benachrichtigungen).
   Ein Push-Abo gehört dem angemeldeten Konto (`pushZuordnen`, `pushTrennen`).
+- Bewegungen: gemeinsame Bausteine in `src/bewegung.js`, je Datei eingebunden: `feder` (in JavaScript gerechnet, weil CSS `linear()` in
+  Safari ruckelt; unterbrechbar, `ruhig` wird beachtet), `mitRing` (Knopf → Ladekreis → Haken, Weiterleitung erst danach), `ziehSchalter`,
+  `segmentFlaeche`, `blattFeder` (Blätter von unten), `klappen`, `rutschen` (Nachbarn), `halteSymbol`/`halteBalken` (gedrückt halten),
+  `mitAuge` (Passwort zeigen, solange gedrückt; `feld()` setzt es bei jedem Passwortfeld), `teilStrecke` (Route zeichnet sich).
+- Löschen: immer gedrückt halten. Alben, Routen und Fotos verschwinden sofort aus der Anzeige (`AUSSTEHEND`, `ohneAusstehende`), an den Server
+  geht es erst nach sechs Sekunden „Rückgängig“ oder beim Verlassen der Seite (`rueckgaengig`, `jetztAusfuehren`, `keepalive`).
+- Unterseiten: die Elternseite bleibt beim Tiefergehen unsichtbar darunter (`el.darunter`) und weicht beim Zurückwischen mit (`seiteEinrichten`).
+  `translate` statt `transform` für das Darunterliegende: `.ansicht.an` hält ihr `transform` durch die Einblend-Animation fest.
+- Menü „Erstellen“: ein Wert (Lage des Blatts) steuert auch den orangen Knopf; er wird in der Mulde mitgenommen und wieder in der Leiste abgesetzt.
 - Anleitung (`#/einstellungen/anleitung`, `src/anleitung.js`): Kapitel und Stichworte dort, Bilder und Gestenpositionen aus
   `python3 tools/anleitung/bilder.py` (startet eine Wegwerf-Kopie mit erfundenen Daten). Nach sichtbaren Änderungen an der
   Oberfläche neu ausführen, dann `./build.sh`. Keine echten Fotos verwenden, das Repository ist öffentlich.

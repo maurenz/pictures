@@ -286,8 +286,8 @@ async def aufnahmen(L, N):
     await bild(m, 'neu-knopf', p['t'] - 40, 852, [tipp(p)])
     await m.click('.plus'); await m.wait_for_timeout(900)
     a, o0, o1 = await r(m, '.aktion-blatt'), await r(m, '.aktion-option', 0), await r(m, '.aktion-option', 1)
-    await bild(m, 'neu-album', a['t'] - 16, 852, [tipp(dict(x=300, y=o0['y']))])
-    await bild(m, 'neu-route', a['t'] - 16, 852, [tipp(dict(x=300, y=o1['y']))])
+    await bild(m, 'neu-album', a['t'] - 40, 852, [tipp(dict(x=300, y=o0['y']))])
+    await bild(m, 'neu-route', a['t'] - 40, 852, [tipp(dict(x=300, y=o1['y']))])
     await gehe(m, f"#/einstellungen/album/{N['bergen']}", 2200)
     roll = "y => { document.querySelector('.unterseite-scroll').scrollTop += y; }"
     await m.evaluate("document.querySelector('.fotos').scrollIntoView({block:'start'})"); await m.wait_for_timeout(500)
@@ -327,17 +327,20 @@ async def aufnahmen(L, N):
     for d in range(1, 12): await finger(m, 'touchMove', 330 - d * 15, w['y']); await m.wait_for_timeout(16)
     await finger(m, 'touchEnd'); await m.wait_for_timeout(700)
     lk, w0, w2 = await r(m, '.wisch.offen .loeschen'), await r(m, '.wisch', 0), await r(m, '.wisch', 2)
-    await bild(m, 'loeschen', w0['t'], w2['b'], [zug(150, w['y'], 40, w['y']), tipp(dict(x=lk['r'] - 12, y=lk['b'] - 6))])
 
     tk = await r(m, '.wisch.offen .teilen')
     await bild(m, 'teilen-zeile', w0['t'], w2['b'], [zug(150, w['y'], 40, w['y']), tipp(dict(x=tk['r'] - 12, y=tk['b'] - 6))])
+    # Löschen: Balken halb gefüllt, während der Finger liegt
+    await finger(m, 'touchStart', lk['x'], lk['y']); await m.wait_for_timeout(700)
+    await bild(m, 'loeschen', w0['t'], w2['b'], [tipp(dict(x=lk['x'], y=lk['y']))])
+    await finger(m, 'touchEnd'); await m.wait_for_timeout(400)
 
     # ----- Konto, Mitteilungen -----
     await gehe(m, '#/einstellungen/konto', 1800)
     nk, nf = await r(m, '.formular .knopf', 0), await r(m, '.formular .feld', 0)
     await bild(m, 'konto-nickname', nf['t'] - 8, nk['b'] + 14, [rand(nk)])
     await gehe(m, '#/einstellungen/benachrichtigungen', 1800)
-    sl, s2 = await r(m, '.schalter-liste'), await r(m, '.schalter', 2)
+    sl, s2 = await r(m, '.schalter-liste'), await r(m, '.schalter-zeile .zs', 2)
     await bild(m, 'konto-mitteilungen', sl['t'] - 4, min(sl['b'] + 6, 852), [tipp(s2)])
     await m.context.close()
 

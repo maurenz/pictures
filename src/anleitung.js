@@ -1,6 +1,7 @@
 /* Anleitung in den Einstellungen: ausklappbare Kapitel mit Bildausschnitten der echten Oberfläche.
    Gesten (Punkte und Pfeile) liegen als SVG über dem Bild; ihre Lage steht in anleitung-bilder.json.
    Bilder und Lage neu erzeugen: python3 tools/anleitung/bilder.py */
+import { klappen } from './bewegung.js';
 import MASSE from './anleitung-bilder.json';
 
 const KAPITEL = [
@@ -39,13 +40,13 @@ const KAPITEL = [
   ['Album erstellen', [
     ['neu-knopf', 'Beginnen', ['Orangen Kameraknopf antippen']],
     ['neu-album', 'Neues Album', ['Titel, Ort und Datum eintragen', 'Nach dem Erstellen Fotos hinzufügen']],
-    ['album-fotos', 'Fotos hinzufügen', ['Mehrere Fotos auf einmal möglich', 'Doppelte werden übersprungen', 'Kreuz zweimal antippen: Foto löschen']],
+    ['album-fotos', 'Fotos hinzufügen', ['Mehrere Fotos auf einmal möglich', 'Doppelte werden übersprungen', 'Kreuz gedrückt halten: Foto löschen']],
     ['album-sortieren', 'Reihenfolge', ['Am Griff mit den sechs Punkten ziehen']],
     ['album-status', 'Status', ['1 Entwurf: noch nicht veröffentlicht', '2 Mit Link: nur über Freigabelinks', '3 Online: veröffentlicht']],
   ]],
   ['Route erstellen', [
     ['neu-route', 'Neue Route', ['Titel eintragen', 'Stopps mit Ort und Datum hinzufügen']],
-    ['stopp-karte', 'Stopp', ['Verkehrsmittel und Album zuordnen', 'Sprechblase: Notiz hinzufügen', 'Kreuz: Stopp entfernen']],
+    ['stopp-karte', 'Stopp', ['Verkehrsmittel und Album zuordnen', 'Sprechblase: Notiz hinzufügen', 'Kreuz gedrückt halten: Stopp entfernen']],
     ['stopp-sortieren', 'Reihenfolge', ['Nummer gedrückt halten', 'Dann nach oben oder unten ziehen']],
   ]],
   ['Teilen', [
@@ -55,7 +56,7 @@ const KAPITEL = [
     ['teilen-tabelle', 'Alben zuordnen', ['1 Haken setzen: Album gehört zum Link', '2 „Kopieren“ und den Link verschicken', '„Aktiv“ schaltet den Link ab', '„Neu erzeugen“ macht den alten ungültig']],
   ]],
   ['Löschen', [
-    ['loeschen', 'Alben und Routen', ['Zeile nach links wischen', '„Löschen“ antippen', 'Löscht sofort, ohne Rückfrage']],
+    ['loeschen', 'Alben und Routen', ['Zeile nach links wischen', '„Löschen“ gedrückt halten, bis der Balken voll ist', 'Danach sechs Sekunden lang „Rückgängig“']],
   ]],
   ['Konto und Mitteilungen', [
     ['konto-nickname', 'Konto', ['Nickname, Passwort und E-Mail ändern']],
@@ -64,7 +65,7 @@ const KAPITEL = [
   ]],
   ['Für den Admin', [
     ['admin-einladen', 'Einladen', ['Einstellungen, Konten und Einladungen', 'Link erstellen und verschicken']],
-    ['admin-konten', 'Konten', ['Antippen: Konto bearbeiten', 'Nach links wischen: löschen', 'Noch 7 Tage wiederherstellbar']],
+    ['admin-konten', 'Konten', ['Antippen: Konto bearbeiten', 'Nach links wischen, „Löschen“ gedrückt halten', 'Noch 7 Tage wiederherstellbar']],
     ['admin-infoseite', 'Infoseiten', ['Oben rechts „Bearbeiten“']],
   ], 'admin'],
 ];
@@ -106,24 +107,26 @@ function schritt(h, version, [bild, titel, punkte]) {
 export function anleitungBauen(h, { admin, version, pfeilIcon }) {
   const el = h('div', { class: 'textseite-innen anleitung' }, h('h1', { text: 'Anleitung' }));
   const kapitel = KAPITEL.filter(k => !k[2] || admin).map(([titel, schritte], i) => {
-    const inhalt = h('div', { class: 'anl-inhalt', id: `anl-${i}`, hidden: true });
+    const inhalt = h('div', { class: 'anl-inhalt' });
+    const huelle = h('div', { id: `anl-${i}`, hidden: true }, inhalt);
     const knopf = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': `anl-${i}` }, h('span', { text: titel }), h('span', { class: 'pfeil', icon: pfeilIcon }));
-    const k = { knopf, inhalt, setzen(auf) {
+    const k = { knopf, offen: false, setzen(auf, halten) {
       if (auf && !inhalt.firstChild) inhalt.append(...schritte.map(s => schritt(h, version, s))); // Bilder erst beim Aufklappen
-      inhalt.hidden = !auf;
+      k.offen = auf;
+      klappen(huelle, auf, { zeilen: () => inhalt.children, malen: halten });
       knopf.setAttribute('aria-expanded', String(auf));
     } };
-    el.append(h('section', { class: 'anl-kapitel' }, h('h2', {}, knopf), inhalt));
+    el.append(h('section', { class: 'anl-kapitel' }, h('h2', {}, knopf), huelle));
     return k;
   });
   for (const k of kapitel) {
     k.knopf.addEventListener('click', () => {
-      const auf = k.inhalt.hidden;
+      const auf = !k.offen;
       const vorher = k.knopf.getBoundingClientRect().top;
-      for (const a of kapitel) a.setzen(a === k && auf); // immer nur eines offen
-      // ein Kapitel darüber ist zugeklappt: die angetippte Zeile bleibt unter dem Finger
+      // klappt ein Kapitel darüber zu, bleibt die angetippte Zeile unter dem Finger
       const sc = el.closest('.unterseite-scroll');
-      if (sc) sc.scrollTop += k.knopf.getBoundingClientRect().top - vorher;
+      const halten = () => { if (sc) sc.scrollTop += k.knopf.getBoundingClientRect().top - vorher; };
+      for (const a of kapitel) a.setzen(a === k && auf, auf ? halten : null); // immer nur eines offen
     });
   }
   return el;

@@ -2,6 +2,7 @@
 import { geoOrthographic, geoPath } from 'd3-geo';
 import { feature, merge } from 'topojson-client';
 import { exifLesen } from './exif.js';
+import { feder, fortschrittRing, gedrueckt, gummi, halteBalken, halteSymbol, jetztAusfuehren, klappen, mitAuge, mitRing, rueckgaengig, rutschen, segmentFlaeche, tempoMesser, ziehSchalter } from './bewegung.js';
 
 const MON = ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEZ'];
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -28,23 +29,32 @@ document.addEventListener('touchstart', e => {
   if (WISCH_ZU && !(e.target instanceof Element && e.target.closest('.wisch.offen'))) WISCH_ZU();
 }, { passive: true });
 
-/* knopf: Element oder Liste von Elementen hinter der Zeile; gesperrt: Zeile lässt sich nur ein Stück ziehen und federt zurück */
-function wischZeile(zeile, knopf, gesperrt = false) {
-  const knoepfe = [].concat(knopf);
-  const wrap = h('div', { class: 'wisch' }, h('div', { class: 'wisch-knoepfe' }, ...knoepfe), zeile);
-  const BREITE = 92 * knoepfe.length;
-  let start = null, dx = 0, offen = false, aktiv = false, gewischt = false;
-  const setzen = (x, weich) => {
-    zeile.style.transition = weich ? 'transform .34s cubic-bezier(.2, .9, .25, 1.15)' : 'none';
-    zeile.style.transform = x ? `translateX(${x}px)` : '';
-  };
-  const zu = () => { offen = false; wrap.classList.remove('offen'); setzen(0, true); if (WISCH_ZU === zu) WISCH_ZU = null; };
+const HALTEN = 1400; // so lange muss „Löschen“ gedrückt bleiben
+
+/* aktionen: { teilen: {label, tat}, loeschen: {label, frage, tat} }; ohne loeschen lässt sich die Zeile nur ein Stück
+   ziehen und federt zurück. Löschen: gedrückt halten, der Balken wächst über die Zeile und füllt sich von links rot. */
+function wischZeile(zeile, { teilen = null, loeschen = null }) {
+  const gesperrt = !loeschen;
+  const kT = teilen && h('button', { type: 'button', class: 'wisch-knopf teilen', 'aria-label': teilen.label, onclick: () => { zu(); teilen.tat(); } }, h('span', { icon: 'teilen' }), h('span', { text: 'Teilen' }));
+  const kL = loeschen && h('button', { type: 'button', class: 'wisch-knopf loeschen', 'aria-label': `${loeschen.label}, gedrückt halten` });
+  const knoepfe = h('div', { class: 'wisch-knoepfe' }, kT, kL);
+  const wrap = h('div', { class: 'wisch' }, knoepfe, zeile);
+  const BREITE = 92 * [kT, kL].filter(Boolean).length;
+  let start = null, offen = false, aktiv = false, gewischt = false, haelt = false, t = null;
+  const f = feder(x => {
+    zeile.style.transform = Math.abs(x) > 0.05 ? `translateX(${x.toFixed(1)}px)` : '';
+    knoepfe.style.width = `${Math.max(BREITE, -x)}px`;
+  });
+  knoepfe.style.width = `${BREITE}px`;
+  const zu = (v = 0) => { offen = false; wrap.classList.remove('offen'); f.nach(0, { k: 300, z: 0.72, v }); if (WISCH_ZU === zu) WISCH_ZU = null; };
   wrap.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) { start = null; return; }
+    if (e.touches.length !== 1 || haelt) { start = null; return; }
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY, basis: offen ? -BREITE : 0 };
+    t = tempoMesser();
     aktiv = false;
   }, { passive: true });
   wrap.addEventListener('touchmove', e => {
+    if (haelt) { start = null; if (e.cancelable) e.preventDefault(); e.stopPropagation(); return; }
     if (!start) return;
     const x = e.touches[0].clientX - start.x, y = e.touches[0].clientY - start.y;
     if (!aktiv) {
@@ -54,41 +64,120 @@ function wischZeile(zeile, knopf, gesperrt = false) {
       aktiv = true;
       if (WISCH_ZU && WISCH_ZU !== zu) WISCH_ZU();
     }
-    let ziel = start.basis + x;
-    if (gesperrt) ziel = Math.max(-40, Math.min(0, ziel * 0.35));
-    else ziel = Math.min(0, ziel < -BREITE ? -BREITE + (ziel + BREITE) * 0.25 : ziel);
-    dx = ziel;
-    setzen(ziel, false);
+    t.neu(e.touches[0].clientX);
+    const ziel = Math.min(0, start.basis + x);
+    // Gummiband: über die Knöpfe hinaus gibt die Zeile immer weniger nach
+    f.setze(gesperrt ? gummi(ziel, 60) : ziel < -BREITE ? -BREITE + gummi(ziel + BREITE, 110) : ziel);
     if (e.cancelable) e.preventDefault();
     e.stopPropagation();
   }, { passive: false });
   const ende = () => {
     if (!start) return;
-    const war = aktiv, war0 = offen;
+    const war = aktiv, war0 = offen, v = Math.max(-1200, Math.min(1200, t.wert()));
     start = null; aktiv = false;
     if (!war) return;
     gewischt = true;
     setTimeout(() => { gewischt = false; }, 350);
-    if (!gesperrt && dx < (war0 ? 46 - BREITE : -46)) { offen = true; wrap.classList.add('offen'); setzen(-BREITE, true); WISCH_ZU = zu; }
-    else zu();
+    if (!gesperrt && v < 350 && (f.x < (war0 ? 46 - BREITE : -46) || v < -350)) { offen = true; wrap.classList.add('offen'); f.nach(-BREITE, { k: 300, z: 0.62, v }); WISCH_ZU = zu; }
+    else zu(v);
   };
   wrap.addEventListener('touchend', ende);
   wrap.addEventListener('touchcancel', ende);
   // Antippen nach dem Wischen oder bei offener Zeile: nur schließen
   zeile.addEventListener('click', e => { if (offen || gewischt) { e.preventDefault(); e.stopPropagation(); if (offen) zu(); } }, true);
+  if (kL) {
+    const balken = halteBalken(kL, () => [h('span', { icon: 'muell' }), h('span', { class: 'kurz', text: 'Löschen' }), h('span', { class: 'lang', text: 'Zum Löschen halten' })]);
+    gedrueckt(kL, HALTEN, {
+      start() {
+        haelt = true;
+        knoepfe.classList.add('haelt');
+        balken.fuellen(HALTEN);
+        f.nach(-(wrap.offsetWidth - 26), { k: 260, z: 0.85 }); // links bleibt ein schmaler Streifen der Zeile stehen
+      },
+      abbruch(kurz) {
+        haelt = false;
+        balken.leeren();
+        if (kurz) meldung('Zum Löschen gedrückt halten.');
+        f.nach(-BREITE, { k: 300, z: 0.62 });
+        knoepfe.classList.remove('haelt');
+        setTimeout(() => { if (!haelt) balken.zurueck(); }, 260);
+      },
+      fertig() {
+        haelt = false;
+        if (WISCH_ZU === zu) WISCH_ZU = null;
+        wrap.zuruecksetzen = () => { knoepfe.classList.remove('haelt'); balken.zurueck(); offen = false; wrap.classList.remove('offen'); f.setze(0); };
+        loeschen.tat(wrap);
+      },
+    });
+    kL.addEventListener('click', e => { if (e.detail === 0 && confirm(loeschen.frage)) loeschen.tat(wrap); });
+  }
   return wrap;
 }
 
-/* Zeile einklappen und entfernen */
-function zeileEntfernen(wrap) {
+/* Zeile einklappen: die Lücke schließt sich weich. Sie bleibt stehen, bis der Schritt nicht mehr rückgängig zu machen ist. */
+function zeileEin(wrap) {
   wrap.style.height = `${wrap.offsetHeight}px`;
   wrap.getBoundingClientRect();
   wrap.classList.add('weg');
-  setTimeout(() => wrap.remove(), 320);
+}
+function zeileAus(wrap) {
+  if (wrap.zuruecksetzen) wrap.zuruecksetzen();
+  const voll = wrap.scrollHeight;
+  wrap.classList.remove('weg');
+  wrap.style.height = `${voll}px`;
+  setTimeout(() => { wrap.style.height = ''; }, 380);
 }
 
-const loeschKnopf = (label, aktion) => h('button', { type: 'button', class: 'wisch-knopf loeschen', 'aria-label': label, onclick: aktion }, h('span', { icon: 'muell' }), h('span', { text: 'Löschen' }));
-const teilenKnopf = (label, aktion) => h('button', { type: 'button', class: 'wisch-knopf teilen', 'aria-label': label, onclick: () => { if (WISCH_ZU) WISCH_ZU(); aktion(); } }, h('span', { icon: 'teilen' }), h('span', { text: 'Teilen' }));
+/* Alben, Routen und Fotos verschwinden sofort aus der Anzeige, gelöscht wird erst nach Ablauf von „Rückgängig“.
+   Bis dahin blendet api('daten') sie aus, damit sie beim Neuladen einer Liste nicht wieder auftauchen. */
+const AUSSTEHEND = new Set();
+const fotosOhne = a => (AUSSTEHEND.size ? { ...a, fotos: a.fotos.filter(f => !AUSSTEHEND.has(`foto-${a.nr}-${f.nr}`)) } : a);
+function ohneAusstehende(d) {
+  if (!AUSSTEHEND.size) return d;
+  return { ...d, alben: d.alben.filter(a => !AUSSTEHEND.has(`album-${a.nr}`)).map(fotosOhne), reisen: (d.reisen || []).filter(x => !AUSSTEHEND.has(`reise-${x.nr}`)) };
+}
+function loeschenMitAusweg({ schluessel, text, senden, zurueck }) {
+  jetztAusfuehren();
+  AUSSTEHEND.add(schluessel);
+  rueckgaengig({
+    text,
+    tat: async () => { await senden(); AUSSTEHEND.delete(schluessel); },
+    zurueck: () => { AUSSTEHEND.delete(schluessel); zurueck(); },
+    fehler: err => meldung(`Nicht gelöscht: ${err.message}`, 'fehler'),
+  });
+}
+
+/* art: 'album' oder 'reise' (heißt in der Oberfläche Route). wrap: Zeile in der Liste oder null (aus dem Editor) */
+function eintragLoeschen(art, x, wrap) {
+  const feldName = art === 'album' ? 'alben' : 'reisen';
+  const stelle = (STAND[feldName] || []).findIndex(e => e.nr === x.nr), eintrag = STAND[feldName][stelle] || x;
+  if (wrap) zeileEin(wrap);
+  loeschenMitAusweg({
+    schluessel: `${art}-${x.nr}`,
+    text: `${art === 'album' ? 'Album' : 'Route'} „${x.titel}“ gelöscht`,
+    senden: async () => { await api(`${art}_loeschen`, { daten: { nr: x.nr }, bleibt: true }); if (wrap) wrap.remove(); },
+    zurueck: () => {
+      if (!STAND[feldName].some(e => e.nr === x.nr)) STAND[feldName].splice(Math.max(0, stelle), 0, eintrag);
+      if (wrap && wrap.isConnected) zeileAus(wrap);
+      else if (AKTUELL && AKTUELL.seite === feldName) zeigen(ZIEL, AKTUELL);
+    },
+  });
+  STAND[feldName] = STAND[feldName].filter(e => e.nr !== x.nr);
+}
+
+/* „Löschen“ am Ende eines Editors: derselbe Balken, gedrückt halten */
+function loeschBalken(text, frage, tat) {
+  const k = h('button', { type: 'button', class: 'loesch-balken', 'aria-label': `${text}, gedrückt halten` });
+  const b = halteBalken(k, () => [h('span', { icon: 'muell' }), h('span', { text })]);
+  b.leeren();
+  gedrueckt(k, HALTEN, {
+    start() { k.classList.add('haelt'); b.fuellen(HALTEN); },
+    abbruch(kurz) { k.classList.remove('haelt'); b.leeren(); if (kurz) meldung('Zum Löschen gedrückt halten.'); },
+    fertig() { k.classList.remove('haelt'); tat(); },
+  });
+  k.addEventListener('click', e => { if (e.detail === 0 && confirm(frage)) tat(); });
+  return k;
+}
 
 function albumTeilen(a) {
   const P = window.Pictures;
@@ -134,10 +223,11 @@ class ApiFehler extends Error {
   constructor(text, code) { super(text); this.code = code; }
 }
 
-async function api(aktion, { daten, methode, query } = {}) {
+async function api(aktion, { daten, methode, query, bleibt = false } = {}) {
   const url = `admin/api.php?aktion=${aktion}${query ? `&${new URLSearchParams(query)}` : ''}`;
   const opt = { method: methode || (daten ? 'POST' : 'GET'), headers: { 'X-CSRF': CSRF }, credentials: 'same-origin', cache: 'no-store' };
   if (daten) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(daten); }
+  if (bleibt) opt.keepalive = true; // läuft zu Ende, auch wenn die Seite gerade geschlossen wird
   let r;
   try { r = await fetch(url, opt); } catch { throw new ApiFehler('Keine Verbindung zum Server.', 0); }
   let j = null;
@@ -146,7 +236,7 @@ async function api(aktion, { daten, methode, query } = {}) {
     if (r.status === 401) { setTimeout(() => zeigen(ZIEL, AKTUELL), 50); }
     throw new ApiFehler((j && j.fehler) || `Fehler ${r.status}`, r.status);
   }
-  return j;
+  return aktion === 'daten' ? ohneAusstehende(j) : j;
 }
 
 function hochladenEinmal(nr, blob, exif, kennung, fortschritt) {
@@ -290,36 +380,46 @@ function karte(ort) {
 function seite(...inhalt) {
   if (!ZIEL) return;
   ZIEL.replaceChildren(...inhalt.filter(Boolean));
-  if (ZIEL.parentNode) ZIEL.parentNode.scrollTop = 0;
+  // zurück zu einer Liste: an derselben Stelle weiter
+  if (ZIEL.parentNode) ZIEL.parentNode.scrollTop = ZIEL.behalten || 0;
+  ZIEL.behalten = 0;
 }
 
 function feld(label, eingabe, zusatz) {
   const id = `f${Math.random().toString(36).slice(2, 8)}`;
   eingabe.id = id;
-  return h('div', { class: 'feld' }, h('label', { for: id }, label, zusatz ? h('span', { class: 'zusatz', text: zusatz }) : null), eingabe);
+  return h('div', { class: 'feld' }, h('label', { for: id }, label, zusatz ? h('span', { class: 'zusatz', text: zusatz }) : null), eingabe.type === 'password' ? mitAuge(eingabe) : eingabe);
 }
 
 function knopf(text, onclick, klasse = 'knopf') {
   return h('button', { type: 'button', class: klasse, text, onclick });
 }
 
+/* Knopf für Vorgänge am Server: wird zum Ladekreis und zum Haken. pruefen(): Fehlertext oder nichts */
+function ringTat(k, arbeit, { danach = null, pruefen = null, bleibt = false } = {}) {
+  if (k.dataset.ring) return;
+  const mangel = pruefen && pruefen();
+  if (mangel) { meldung(mangel, 'fehler'); return; }
+  mitRing(k, arbeit, { bleibt }).then(r => { if (danach) danach(r); }, err => meldung(err.message, 'fehler'));
+}
+const ringKnopf = (text, arbeit, wahl = {}) => h('button', { type: 'button', class: wahl.klasse || 'knopf', text, onclick: e => ringTat(e.currentTarget, arbeit, wahl) });
+const pwGleich = (a, b) => () => (a.value !== b.value ? 'Die Passwörter stimmen nicht überein.' : '');
+
 function einrichtenAnsicht() {
   const code = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
   const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off' });
   const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10' });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
-  const los = async e => {
+  const los = e => {
     e.preventDefault();
-    if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
-    try {
+    ringTat(knopfLos, async () => {
       const r = await api('einrichten', { daten: { code: code.value, email: email.value, passwort: pw.value } });
       besitzerMerken(r.besitzer);
       ichMerken(r.ich);
       CSRF = r.csrf;
-      meldung('Verwaltung eingerichtet.');
-      zeigen(ZIEL, AKTUELL);
-    } catch (err) { meldung(err.message, 'fehler'); }
+    }, { pruefen: pwGleich(pw, pw2), bleibt: true, danach: () => zeigen(ZIEL, AKTUELL) });
   };
+  const knopfLos = h('button', { type: 'submit', class: 'knopf voll', text: 'Einrichten' });
   seite(h('form', { class: 'login', onsubmit: los },
     h('p', { class: 'kicker', text: 'Verwaltung' }),
     h('h1', { text: 'Einrichten' }),
@@ -328,29 +428,29 @@ function einrichtenAnsicht() {
     feld('E-Mail des Admin-Kontos', email),
     feld('Neues Passwort', pw),
     feld('Passwort wiederholen', pw2),
-    h('button', { type: 'submit', class: 'knopf voll', text: 'Einrichten' })));
+    knopfLos));
   code.focus();
 }
 
 function loginAnsicht() {
   const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password' });
-  const los = async e => {
+  const los = e => {
     e.preventDefault();
-    try {
+    ringTat(knopfLos, async () => {
       const r = await api('anmelden', { daten: { email: email.value, passwort: pw.value } });
       besitzerMerken(r.besitzer);
       ichMerken(r.ich);
       CSRF = r.csrf;
-      zeigen(ZIEL, AKTUELL);
-    } catch (err) { meldung(err.message, 'fehler'); pw.select(); }
+    }, { bleibt: true, danach: () => zeigen(ZIEL, AKTUELL) });
   };
+  const knopfLos = h('button', { type: 'submit', class: 'knopf voll', text: 'Anmelden' });
   seite(h('form', { class: 'login', onsubmit: los },
     h('h1', { text: 'Anmelden' }),
     h('p', { class: 'hinweis', text: 'Bitte erneut anmelden, um fortzufahren.' }),
     feld('E-Mail', email),
     feld('Passwort', pw),
-    h('button', { type: 'submit', class: 'knopf voll', text: 'Anmelden' })));
+    knopfLos));
   email.focus();
 }
 
@@ -373,14 +473,10 @@ async function listeAnsicht() {
         h('span', { class: 'titel', text: a.titel }),
         h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) }));
-    const w = wischZeile(zeile, [teilenKnopf(`Album „${a.titel}“ teilen`, () => albumTeilen(a)), loeschKnopf(`Album „${a.titel}“ löschen`, async () => {
-      try {
-        await api('album_loeschen', { daten: { nr: a.nr } });
-        STAND.alben = STAND.alben.filter(x => x.nr !== a.nr);
-        zeileEntfernen(w);
-        meldung('Album gelöscht.');
-      } catch (err) { meldung(err.message, 'fehler'); }
-    })]);
+    const w = wischZeile(zeile, {
+      teilen: { label: `Album „${a.titel}“ teilen`, tat: () => albumTeilen(a) },
+      loeschen: { label: `Album „${a.titel}“ löschen`, frage: `Album „${a.titel}“ mit ${a.fotos.length} Fotos löschen?`, tat: el => eintragLoeschen('album', a, el) },
+    });
     liste.append(w);
   }
   seite(
@@ -518,9 +614,11 @@ function albumAnsicht(nr) {
       h('input', { type: 'radio', name: 'status', value: s, checked: a.status === s, onchange: () => {
         a.status = s;
         statusFeld.querySelectorAll('label').forEach(l => l.classList.toggle('an', l.querySelector('input').checked));
+        flaeche();
         geaendert();
       } }), STATUS_NAME[s]))),
     h('p', { class: 'hinweis', text: 'Mit Link: nur sichtbar für Freigabelinks, die dieses Album enthalten (unter „Freigaben“).' }));
+  const flaeche = segmentFlaeche(statusFeld.querySelector('.segment'));
 
   /* Fotos */
   const raster = h('div', { class: 'raster' });
@@ -533,26 +631,50 @@ function albumAnsicht(nr) {
   };
   const fotoKopf = h('h2', { class: 'label' });
   const kachel = (f, k) => {
-    const istTitel = a.titelbild === f.nr;
-    let loeschenBereit = false;
-    const loeschen = h('button', { type: 'button', class: 'k-loeschen', 'aria-label': `Foto ${pad(k + 1, 3)} löschen`, icon: 'zu' });
-    loeschen.addEventListener('click', async () => {
-      if (!loeschenBereit) { loeschenBereit = true; loeschen.classList.add('bereit'); loeschen.textContent = 'Löschen?'; setTimeout(() => { loeschenBereit = false; loeschen.classList.remove('bereit'); loeschen.innerHTML = ICON.zu; }, 3000); return; }
-      ring.start('foto');
-      try {
-        const r = await api('foto_loeschen', { daten: { nr: a.nr, foto: f.nr } });
-        a.fotos = r.album.fotos; a.titelbild = r.album.titelbild;
-        syncStand(r.album);
-        fotosZeichnen();
-        meldung('Foto gelöscht.');
-        ring.ende('foto');
-      } catch (err) { ring.ende('foto', 'fehler'); meldung(err.message, 'fehler'); }
-    });
-    return h('div', { class: 'kachel', 'data-nr': f.nr },
-      h('img', { src: `media/${a.nr}/${pad(f.nr, 3)}-400.${f.ext}`, alt: '', loading: 'lazy', draggable: 'false' }),
+    const loeschen = h('button', { type: 'button', class: 'k-loeschen', 'aria-label': `Foto ${pad(k + 1, 3)} löschen, gedrückt halten`, icon: 'zu' });
+    const el = h('div', { class: 'kachel', 'data-nr': f.nr },
+      h('img', { class: 'schimmert', src: `media/${a.nr}/${pad(f.nr, 3)}-400.${f.ext}`, alt: '', loading: 'lazy', draggable: 'false' }),
       h('span', { class: 'k-nr zahl', text: pad(k + 1, 3) }),
       h('span', { class: 'k-griff', 'aria-hidden': 'true', icon: 'griff' }),
       loeschen);
+    halteSymbol(loeschen, 600, () => fotoWeg(f, el), () => meldung('Zum Löschen gedrückt halten.'), 'Foto löschen?');
+    return el;
+  };
+  /* Nummern und Überschrift nach einer Änderung, ohne die Kacheln neu aufzubauen */
+  const nummernNeu = () => {
+    raster.querySelectorAll('.kachel[data-nr]').forEach((el, k) => { el.querySelector('.k-nr').textContent = pad(k + 1, 3); });
+    fotoKopf.textContent = `Fotos · ${a.fotos.length}`;
+    vorschauKnopf.disabled = !a.fotos.length;
+  };
+  /* Foto verschwindet, die übrigen rutschen zusammen; gelöscht wird erst nach Ablauf von „Rückgängig“ */
+  const fotoWeg = (f, el) => {
+    const stelle = a.fotos.findIndex(x => x.nr === f.nr), danach = el.nextElementSibling;
+    loeschenMitAusweg({
+      schluessel: `foto-${a.nr}-${f.nr}`,
+      text: 'Foto gelöscht',
+      senden: async () => {
+        ring.start('foto');
+        try {
+          const r = await api('foto_loeschen', { daten: { nr: a.nr, foto: f.nr }, bleibt: true });
+          a.titelbild = r.album.titelbild;
+          syncStand({ ...vorhandenAlbum(), titelbild: a.titelbild });
+          ring.ende('foto');
+        } catch (err) { ring.ende('foto', 'fehler'); throw err; }
+      },
+      zurueck: () => {
+        if (!a.fotos.some(x => x.nr === f.nr)) a.fotos.splice(Math.min(stelle, a.fotos.length), 0, f);
+        syncStand({ ...vorhandenAlbum(), fotos: a.fotos });
+        if (raster.isConnected) {
+          rutschen(raster.children, () => raster.insertBefore(el, danach && danach.isConnected ? danach : raster.lastElementChild));
+          el.animate([{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], { duration: 260, easing: 'ease-out' });
+          nummernNeu();
+        } else if (AKTUELL && AKTUELL.seite === 'album' && AKTUELL.nr === a.nr) zeigen(ZIEL, AKTUELL);
+      },
+    });
+    a.fotos = a.fotos.filter(x => x.nr !== f.nr);
+    syncStand({ ...vorhandenAlbum(), fotos: a.fotos });
+    rutschen([...raster.children].filter(x => x !== el), () => el.remove());
+    nummernNeu();
   };
   const vorhandenAlbum = () => STAND.alben.find(x => x.nr === a.nr) || a;
   const uploadKachel = () => {
@@ -569,16 +691,17 @@ function albumAnsicht(nr) {
     abarbeiten();
   };
   const einreihen = (d, alterPlatz) => {
-    const fortschritt = h('span', { class: 'balken' }, h('i'));
+    const kreis = fortschrittRing();
     const status = h('span', { class: 'k-status', text: 'Wartet …' });
-    const platz = h('div', { class: 'kachel laedt' }, status, fortschritt);
+    const platz = h('div', { class: 'kachel laedt' }, kreis.el, status);
     if (alterPlatz) alterPlatz.replaceWith(platz);
     else raster.insertBefore(platz, raster.lastElementChild);
-    schlange.push({ d, platz, status, fortschritt });
+    schlange.push({ d, platz, status, kreis });
   };
   const fehlerKachel = (eintrag, text) => {
-    const { d, platz, status } = eintrag;
+    const { d, platz, status, kreis } = eintrag;
     status.textContent = text;
+    kreis.stand('fehler');
     platz.classList.add('fehler');
     platz.append(h('span', { class: 'k-aktionen' },
       h('button', { type: 'button', class: 'k-knopf', text: 'Erneut', onclick: () => { einreihen(d, platz); abarbeiten(); } }),
@@ -592,7 +715,7 @@ function albumAnsicht(nr) {
     const inDiesemLauf = new Set();
     while (schlange.length) {
       const eintrag = schlange.shift();
-      const { d, platz, status, fortschritt } = eintrag;
+      const { d, platz, status, kreis } = eintrag;
       try {
         status.textContent = 'Vorbereiten …';
         const exif = await exifLesen(d);
@@ -608,11 +731,19 @@ function albumAnsicht(nr) {
         }
         kennung.forEach(k => inDiesemLauf.add(k));
         status.textContent = 'Lädt …';
-        const foto = await hochladen(a.nr, blob, exif, kennung, p => { fortschritt.firstChild.style.width = `${Math.round(p * 100)}%`; status.textContent = `Lädt … ${Math.round(p * 100)} %`; });
+        const foto = await hochladen(a.nr, blob, exif, kennung, p => { kreis.wert(p); status.textContent = `${Math.round(p * 100)} %`; });
         a.fotos.push(foto);
         if (!a.titelbild) a.titelbild = foto.nr;
         syncStand({ ...vorhandenAlbum(), fotos: a.fotos, titelbild: a.titelbild, naechstesFoto: foto.nr + 1 });
-        platz.replaceWith(kachel(foto, a.fotos.length - 1));
+        // Haken kurz zeigen, dann erscheint das Foto; das nächste lädt währenddessen schon
+        status.textContent = '';
+        kreis.stand('fertig');
+        setTimeout(() => {
+          const el = kachel(foto, a.fotos.length - 1);
+          platz.replaceWith(el);
+          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+          nummernNeu();
+        }, 850);
         fotoKopf.textContent = `Fotos · ${a.fotos.length}`;
         vorschauKnopf.disabled = false;
         fertig++;
@@ -629,13 +760,13 @@ function albumAnsicht(nr) {
   sortierbar(raster, async ordnung => {
     const vorher = a.fotos.map(f => f.nr).join();
     if (ordnung.join() === vorher) return;
+    await jetztAusfuehren(); // erst einen offenen Löschschritt abschließen
+    nummernNeu();
     ring.start('ordnung');
     try {
       const r = await api('reihenfolge', { daten: { nr: a.nr, fotos: ordnung } });
       a.fotos = r.album.fotos;
       syncStand(r.album);
-      fotosZeichnen();
-      meldung('Reihenfolge gespeichert, Nummern angepasst.');
       ring.ende('ordnung');
     } catch (err) { ring.ende('ordnung', 'fehler'); meldung(err.message, 'fehler'); fotosZeichnen(); }
   });
@@ -667,16 +798,16 @@ function albumAnsicht(nr) {
       syncStand(r.album);
       if (!timer) ungespeichert = false;
       if (a.ort && !a.ort.regionen) regionenNachtragen();
-      if (neu) { meldung('Album erstellt.'); location.replace(`#/einstellungen/album/${r.album.nr}`); return true; }
+      if (neu) return r.album.nr;
       try { STAND.nummern = (await api('daten')).nummern; } catch { /* egal */ }
       if (!timer) standZeigen();
       if (lauf === laeufe && !timer) ring.ende('angaben');
       if (r.album.status === 'online' && !warOnline && !r.album.fotos.length) meldung('Hinweis: Ohne Fotos erscheint das Album nicht auf der Website.');
       return true;
-    } catch (err) { standEl.textContent = 'Nicht gespeichert'; ring.ende('angaben', 'fehler'); meldung(err.message, 'fehler'); return false; }
+    } catch (err) { standEl.textContent = 'Nicht gespeichert'; ring.ende('angaben', 'fehler'); if (!a.nr) throw err; meldung(err.message, 'fehler'); return false; }
   };
   sofortSpeichern = () => { if (ungespeichert && a.nr) speichern(); };
-  const erstellenKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Erstellen', onclick: speichern });
+  const erstellenKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Erstellen', onclick: e => ringTat(e.currentTarget, speichern, { bleibt: true, pruefen: () => (a.titel.trim() ? '' : 'Bitte einen Titel eingeben.'), danach: nr0 => location.replace(`#/einstellungen/album/${nr0}`) }) });
 
   /* Vorschau: zeigt das Album wie auf der Website (auch Entwürfe) */
   const vorschauKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Vorschau', disabled: !a.nr || !a.fotos.length });
@@ -687,18 +818,12 @@ function albumAnsicht(nr) {
   });
 
   /* Löschen */
-  let loeschBereit = false;
-  const loeschKnopf = vorhanden ? h('button', { type: 'button', class: 'link gefahr', text: 'Album löschen' }) : null;
-  if (loeschKnopf) loeschKnopf.addEventListener('click', async () => {
-    if (!loeschBereit) { loeschBereit = true; loeschKnopf.textContent = `Album ${pad(a.nr, 2)} mit ${a.fotos.length} Fotos endgültig löschen?`; setTimeout(() => { loeschBereit = false; loeschKnopf.textContent = 'Album löschen'; }, 4000); return; }
-    try {
-      await api('album_loeschen', { daten: { nr: a.nr } });
-      STAND.alben = STAND.alben.filter(x => x.nr !== a.nr);
-      ungespeichert = false;
-      meldung('Album gelöscht.');
-      location.hash = '#/einstellungen/alben';
-    } catch (err) { meldung(err.message, 'fehler'); }
-  });
+  const loeschKnopf = vorhanden ? loeschBalken('Album löschen', `Album „${a.titel}“ mit ${a.fotos.length} Fotos löschen?`, () => {
+    clearTimeout(timer);
+    ungespeichert = false;
+    eintragLoeschen('album', a, null);
+    location.hash = '#/einstellungen/alben';
+  }) : null;
 
   seite(
     h('header', { class: 'vw-kopf schmal' }, standEl),
@@ -718,42 +843,64 @@ function albumAnsicht(nr) {
 
 function syncStand(album) {
   const i = STAND.alben.findIndex(x => x.nr === album.nr);
-  if (i >= 0) STAND.alben[i] = { ...STAND.alben[i], ...album };
+  if (i >= 0) STAND.alben[i] = fotosOhne({ ...STAND.alben[i], ...album });
   else STAND.alben.push(album);
 }
 
-/* Sortieren per Griff (Maus und Touch) */
+/* Sortieren per Griff (Maus und Touch): das Foto hängt am Finger, die Nachbarn rutschen an ihre neue Stelle */
 function sortierbar(raster, fertig) {
   let zug = null;
+  // Plätze ohne die laufenden Verschiebungen messen
+  const platz = el => { const r = raster.getBoundingClientRect(); return { l: r.left + el.offsetLeft - raster.offsetLeft, o: r.top + el.offsetTop - raster.offsetTop, b: el.offsetWidth, h: el.offsetHeight }; };
+  const legen = () => {
+    const p = platz(zug.k);
+    zug.k.style.transform = `translate(${(zug.x - zug.gx - p.l).toFixed(1)}px, ${(zug.y - zug.gy - p.o).toFixed(1)}px) scale(1.06)`;
+  };
+  const pruefen = () => {
+    const k = zug.k, p = platz(k), mx = zug.x - zug.gx + p.b / 2, my = zug.y - zug.gy + p.h / 2;
+    const kacheln = [...raster.querySelectorAll('.kachel[data-nr]')];
+    const ziel = kacheln.find(n => { if (n === k) return false; const q = platz(n); return mx > q.l && mx < q.l + q.b && my > q.o && my < q.o + q.h; });
+    if (!ziel) return;
+    const vor = kacheln.indexOf(ziel) < kacheln.indexOf(k);
+    rutschen(kacheln.filter(n => n !== k), () => raster.insertBefore(k, vor ? ziel : ziel.nextSibling), 240);
+  };
+  const rollen = () => {
+    if (!zug) return;
+    const sc = raster.closest('.unterseite-scroll') || document.scrollingElement;
+    const weg = zug.y < 90 ? -9 : zug.y > innerHeight - 130 ? 9 : 0;
+    if (weg) { sc.scrollBy(0, weg); pruefen(); legen(); }
+    zug.bild = requestAnimationFrame(rollen);
+  };
   raster.addEventListener('pointerdown', e => {
     const griff = e.target.closest('.k-griff');
-    if (!griff) return;
-    const k = griff.closest('.kachel');
+    if (!griff || zug) return;
+    const k = griff.closest('.kachel'), p = platz(k);
     e.preventDefault();
-    zug = { k, id: e.pointerId };
+    k.style.transition = '';
+    zug = { k, id: e.pointerId, x: e.clientX, y: e.clientY, gx: e.clientX - p.l, gy: e.clientY - p.o };
     k.classList.add('zieht');
-    griff.setPointerCapture(e.pointerId);
+    if (navigator.vibrate) navigator.vibrate(10);
+    raster.setPointerCapture(e.pointerId);
+    legen();
+    rollen();
   });
   raster.addEventListener('pointermove', e => {
     if (!zug || e.pointerId !== zug.id) return;
-    zug.k.style.pointerEvents = 'none';
-    const unter = document.elementFromPoint(e.clientX, e.clientY);
-    zug.k.style.pointerEvents = '';
-    const ziel = unter && unter.closest('.kachel:not(.upload):not(.laedt)');
-    if (ziel && ziel !== zug.k && ziel.parentNode === raster) {
-      const r = ziel.getBoundingClientRect();
-      const nach = e.clientX > r.left + r.width / 2;
-      raster.insertBefore(zug.k, nach ? ziel.nextSibling : ziel);
-    }
-    const sc = raster.closest('.unterseite-scroll') || document.scrollingElement;
-    if (e.clientY < 60) sc.scrollBy(0, -12);
-    else if (e.clientY > innerHeight - 100) sc.scrollBy(0, 12);
+    zug.x = e.clientX; zug.y = e.clientY;
+    pruefen();
+    legen();
   });
   const ende = e => {
     if (!zug || e.pointerId !== zug.id) return;
-    zug.k.classList.remove('zieht');
+    const { k } = zug;
+    cancelAnimationFrame(zug.bild);
     zug = null;
-    fertig([...raster.querySelectorAll('.kachel[data-nr]')].map(k => Number(k.dataset.nr)));
+    k.style.transition = 'transform .2s cubic-bezier(.2,.8,.2,1)';
+    k.style.transform = '';
+    k.classList.add('landet');
+    k.classList.remove('zieht');
+    setTimeout(() => { k.style.transition = ''; k.classList.remove('landet'); }, 210);
+    fertig([...raster.querySelectorAll('.kachel[data-nr]')].map(n => Number(n.dataset.nr)));
   };
   raster.addEventListener('pointerup', ende);
   raster.addEventListener('pointercancel', ende);
@@ -875,20 +1022,22 @@ async function freigabenAnsicht() {
 function kontoAnsicht() {
   const ich = STAND.ich || {};
   const nick = h('input', { type: 'text', autocomplete: 'nickname', maxlength: '40', value: ich.nick || '' });
-  const nickSpeichern = async () => {
-    try { const r = await api('nickname', { daten: { nick: nick.value } }); STAND.ich.nick = r.nick; ichMerken(STAND.ich); meldung('Nickname gespeichert.'); } catch (err) { meldung(err.message, 'fehler'); }
-  };
+  const nickSpeichern = async () => { const r = await api('nickname', { daten: { nick: nick.value } }); STAND.ich.nick = r.nick; ichMerken(STAND.ich); };
   const alt = h('input', { type: 'password', autocomplete: 'current-password' });
   const neu = h('input', { type: 'password', autocomplete: 'new-password' });
   const neu2 = h('input', { type: 'password', autocomplete: 'new-password' });
   const pwAendern = async () => {
-    if (neu.value !== neu2.value) { meldung('Die neuen Passwörter stimmen nicht überein.', 'fehler'); return; }
-    try { const r = await api('passwort', { daten: { alt: alt.value, neu: neu.value } }); besitzerMerken(r.besitzer); alt.value = neu.value = neu2.value = ''; meldung('Passwort geändert.'); } catch (err) { meldung(err.message, 'fehler'); }
+    const r = await api('passwort', { daten: { alt: alt.value, neu: neu.value } });
+    besitzerMerken(r.besitzer);
+    alt.value = neu.value = neu2.value = '';
   };
   const emailNeu = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', value: STAND.email || '' });
   const emailPw = h('input', { type: 'password', autocomplete: 'current-password' });
   const emailSpeichern = async () => {
-    try { const r = await api('email', { daten: { email: emailNeu.value, passwort: emailPw.value } }); STAND.email = r.email; STAND.ich.email = r.email; ichMerken(STAND.ich); emailPw.value = ''; meldung('Anmelde-E-Mail gespeichert.'); } catch (err) { meldung(err.message, 'fehler'); }
+    const r = await api('email', { daten: { email: emailNeu.value, passwort: emailPw.value } });
+    STAND.email = r.email; STAND.ich.email = r.email;
+    ichMerken(STAND.ich);
+    emailPw.value = '';
   };
   seite(
     h('header', { class: 'vw-kopf' }, h('h1', { text: 'Konto' })),
@@ -896,17 +1045,17 @@ function kontoAnsicht() {
       h('h2', { class: 'label', text: 'Nickname' }),
       h('p', { class: 'hinweis', text: 'So erscheinst du in der Auswahl oben links. Die E-Mail-Adresse ist nirgends öffentlich sichtbar.' }),
       feld('Nickname', nick),
-      knopf('Nickname speichern', nickSpeichern),
+      ringKnopf('Nickname speichern', nickSpeichern),
       h('h2', { class: 'label abstand', text: 'Anmelde-E-Mail' }),
       h('p', { class: 'hinweis', text: 'Mit dieser Adresse meldest du dich an. Dorthin kommt auch der Link, wenn du das Passwort vergessen hast.' }),
       feld('E-Mail', emailNeu),
       feld('Passwort zur Bestätigung', emailPw),
-      knopf('E-Mail speichern', emailSpeichern),
+      ringKnopf('E-Mail speichern', emailSpeichern),
       h('h2', { class: 'label abstand', text: 'Passwort ändern' }),
       feld('Bisheriges Passwort', alt),
       feld('Neues Passwort', neu, 'mindestens 10 Zeichen'),
       feld('Neues Passwort wiederholen', neu2),
-      knopf('Passwort ändern', pwAendern)),
+      ringKnopf('Passwort ändern', pwAendern, { pruefen: pwGleich(neu, neu2) })),
     navigation('konto'));
 }
 
@@ -920,7 +1069,6 @@ async function kontenAnsicht() {
   const linkBox = h('div', { class: 'einladung-neu', hidden: true });
   const nickVorgabe = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', placeholder: 'optional' });
   const erstellen = async () => {
-    try {
       const r = await api('einladung_erstellen', { daten: { nick: nickVorgabe.value } });
       nickVorgabe.value = '';
       const feldLink = h('input', { type: 'text', readonly: true, value: r.link, onfocus: e => e.target.select() });
@@ -941,7 +1089,6 @@ async function kontenAnsicht() {
           navigator.share ? knopf('Teilen …', () => navigator.share({ title: 'Einladung', text: 'Hier kannst du dein Konto anlegen:', url: r.link }).catch(() => {}), 'knopf fertig') : null));
       linkBox.hidden = false;
       offen.replaceChildren(...offeneListe((await api('konten')).einladungen));
-    } catch (err) { meldung(err.message, 'fehler'); }
   };
   const offeneListe = liste => (liste.length ? liste.map(e => h('div', { class: 'zeile konto-zeile' },
     h('span', { class: 'nr', text: '–' }),
@@ -965,11 +1112,10 @@ async function kontenAnsicht() {
       } }) : h('span', { class: 'pfeil-r', 'aria-hidden': 'true', text: '›' }));
     if (k.geloescht) return zeile;
     // nach links wischen: Löschen; das Admin-Konto federt nur zurück
-    return wischZeile(zeile, admin ? h('span', { class: 'wisch-knopf aus', 'aria-hidden': 'true' }) : loeschKnopf(`Konto „${k.nick}“ löschen`, async () => {
-      const was = [k.alben ? `${k.alben} ${k.alben === 1 ? 'Album' : 'Alben'}` : '', k.reisen ? `${k.reisen} ${k.reisen === 1 ? 'Route' : 'Routen'}` : ''].filter(Boolean).join(' und ');
-      if (!confirm(`Konto „${k.nick}“ löschen?\n\nAnmelden ist sofort nicht mehr möglich${was ? `, ${was} sind ab sofort unsichtbar` : ''}. Nach 7 Tagen wird alles endgültig entfernt – bis dahin kannst du es wiederherstellen.`)) return;
-      try { await api('konto_loeschen', { daten: { id: k.id } }); meldung(`${k.nick} ist gelöscht.`); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
-    }), admin);
+    return wischZeile(zeile, admin ? {} : { loeschen: { label: `Konto „${k.nick}“ löschen`, frage: `Konto „${k.nick}“ löschen? Es lässt sich 7 Tage lang wiederherstellen.`, tat: async el => {
+      try { await api('konto_loeschen', { daten: { id: k.id } }); zeileEin(el); meldung(`${k.nick} ist gelöscht und 7 Tage lang wiederherstellbar.`); setTimeout(kontenAnsicht, 380); }
+      catch (err) { el.zuruecksetzen(); meldung(err.message, 'fehler'); }
+    } } });
   };
   const konten = h('div', { class: 'konten-liste' }, ...d.konten.map(kontoZeile));
   seite(
@@ -978,12 +1124,12 @@ async function kontenAnsicht() {
       h('h2', { class: 'label', text: 'Einladen' }),
       h('p', { class: 'hinweis', text: 'Wer den Link öffnet, legt selbst E-Mail und Passwort fest. Den Nickname kannst du hier schon vorgeben.' }),
       feld('Nickname', nickVorgabe),
-      knopf('Einladungslink erstellen', erstellen),
+      ringKnopf('Einladungslink erstellen', erstellen),
       linkBox,
       h('h2', { class: 'label abstand', text: 'Offene Einladungen' }),
       offen,
       h('h2', { class: 'label abstand', text: 'Konten' }),
-      h('p', { class: 'hinweis', text: 'Zum Löschen ein Konto nach links wischen. Gelöschte Konten bleiben 7 Tage wiederherstellbar.' }),
+      h('p', { class: 'hinweis', text: 'Zum Löschen ein Konto nach links wischen und „Löschen“ gedrückt halten. Gelöschte Konten bleiben 7 Tage wiederherstellbar.' }),
       konten,
       d.mail && d.mail.host ? null : h('p', { class: 'hinweis', text: 'Hinweis: Solange der E-Mail-Versand nicht eingerichtet ist, funktioniert „Passwort vergessen“ nicht.' })),
     navigation('konten'));
@@ -1000,11 +1146,18 @@ const BENACHRICHTIGUNGEN = [
   ['einladung', 'Einladung angenommen', 'Mitteilung und E-Mail, wenn jemand ein Konto anlegt', true],
 ];
 
+/* Schalterzeile: Glocke = an, Kopfhörer = aus; tippen oder ziehen */
+function schalterZeile(mitte, an, aendern) {
+  const box = h('input', { type: 'checkbox', role: 'switch', checked: !!an });
+  const bahn = h('span', { 'aria-hidden': 'true' });
+  const z = ziehSchalter(bahn, { an: 'glocke', aus: 'hoerer', lies: () => box.checked, umlegen: neu => { box.checked = neu; box.dispatchEvent(new Event('change')); } });
+  box.addEventListener('change', () => { z.neu(); Promise.resolve(aendern(box.checked, box)).then(z.neu); });
+  return h('label', { class: 'schalter-zeile' }, h('span', { class: 'mitte' }, ...mitte), box, bahn);
+}
+
 function schalterListe(werte, admin, aendern) {
   return h('div', { class: 'schalter-liste' }, ...BENACHRICHTIGUNGEN.filter(b => !b[3] || admin).map(([k, titel, unter]) => {
-    const box = h('input', { type: 'checkbox', role: 'switch', checked: !!werte[k] });
-    box.addEventListener('change', () => aendern(k, box.checked, box));
-    return h('label', { class: 'schalter-zeile' }, h('span', { class: 'mitte' }, h('span', { class: 'titel', text: titel }), h('span', { class: 'unter', text: unter })), box, h('span', { class: 'schalter', 'aria-hidden': 'true' }));
+    return schalterZeile([h('span', { class: 'titel', text: titel }), h('span', { class: 'unter', text: unter })], werte[k], (an, box) => aendern(k, an, box));
   }));
 }
 
@@ -1015,14 +1168,8 @@ async function benachrichtigungAnsicht() {
   const geraet = h('div', { class: 'geraet' });
   const geraetZeigen = async () => {
     const st = P.pushStatus ? await P.pushStatus() : { art: 'fehlt' };
-    const knopfAn = knopf('Mitteilungen aktivieren', async () => {
-      try { await P.pushAktivieren(); meldung('Mitteilungen sind aktiv.'); } catch (err) { meldung(err.message, 'fehler'); }
-      geraetZeigen();
-    });
-    const knopfAus = knopf('Auf diesem Gerät abschalten', async () => {
-      try { await P.pushAbschalten(); meldung('Mitteilungen auf diesem Gerät aus.'); } catch (err) { meldung(err.message, 'fehler'); }
-      geraetZeigen();
-    }, 'knopf fertig');
+    const knopfAn = ringKnopf('Mitteilungen aktivieren', () => P.pushAktivieren(), { danach: () => geraetZeigen() });
+    const knopfAus = ringKnopf('Auf diesem Gerät abschalten', () => P.pushAbschalten(), { danach: () => geraetZeigen(), klasse: 'knopf fertig' });
     const text = {
       aktiv: 'Mitteilungen sind auf diesem Gerät aktiv.',
       bereit: 'Mitteilungen sind auf diesem Gerät noch nicht erlaubt.',
@@ -1043,15 +1190,13 @@ async function benachrichtigungAnsicht() {
   };
   // Admin: private Konten derselben Person
   const eigeneListe = () => h('div', { class: 'schalter-liste' }, ...d.konten.map(k => {
-    const box = h('input', { type: 'checkbox', role: 'switch', checked: k.eigen });
-    box.addEventListener('change', async () => {
-      k.eigen = box.checked;
+    return schalterZeile([h('span', { class: 'titel', text: k.nick })], k.eigen, async (an, box) => {
+      k.eigen = an;
       try {
         await api('benachrichtigung', { daten: { eigeneKonten: d.konten.filter(x => x.eigen).map(x => x.id) } });
         if (P.badgeNeu) P.badgeNeu();
-      } catch (err) { k.eigen = !k.eigen; box.checked = k.eigen; meldung(err.message, 'fehler'); }
+      } catch (err) { k.eigen = !an; box.checked = !an; meldung(err.message, 'fehler'); }
     });
-    return h('label', { class: 'schalter-zeile' }, h('span', { class: 'mitte' }, h('span', { class: 'titel', text: k.nick })), box, h('span', { class: 'schalter', 'aria-hidden': 'true' }));
   }));
   seite(
     h('header', { class: 'vw-kopf' }, h('h1', { text: 'Benachrichtigungen' })),
@@ -1072,9 +1217,10 @@ async function nutzerAnsicht(id) {
   try { d = await api('konten'); } catch (err) { seite(h('div', { class: 'login' }, h('p', { text: err.message }))); return; }
   const k = d.konten.find(x => x.id === id);
   if (!k) { seite(h('div', { class: 'login' }, h('p', { text: 'Dieses Konto gibt es nicht mehr.' }))); return; }
-  const speichern = async (daten, text) => {
-    try { const r = await api('konto_aendern', { daten: { id, ...daten } }); Object.assign(k, r.konto); ueberschrift.textContent = k.nick; meldung(text); return true; }
-    catch (err) { meldung(err.message, 'fehler'); return false; }
+  const speichern = async daten => {
+    const r = await api('konto_aendern', { daten: { id, ...daten } });
+    Object.assign(k, r.konto);
+    ueberschrift.textContent = k.nick;
   };
   const ueberschrift = h('h1', { text: k.nick });
   const nick = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', value: k.nick });
@@ -1087,21 +1233,18 @@ async function nutzerAnsicht(id) {
     h('form', { class: 'formular', onsubmit: ev => ev.preventDefault() },
       h('h2', { class: 'label', text: 'Nickname' }),
       feld('Nickname', nick),
-      knopf('Nickname speichern', () => speichern({ nick: nick.value }, 'Nickname gespeichert.')),
+      ringKnopf('Nickname speichern', () => speichern({ nick: nick.value })),
       h('h2', { class: 'label abstand', text: 'Anmelde-E-Mail' }),
       feld('E-Mail', email),
-      knopf('E-Mail speichern', () => speichern({ email: email.value }, 'E-Mail gespeichert.')),
+      ringKnopf('E-Mail speichern', () => speichern({ email: email.value })),
       h('h2', { class: 'label abstand', text: 'Neues Passwort setzen' }),
       h('p', { class: 'hinweis', text: 'Ohne das bisherige Passwort. Die Person wird auf ihren anderen Geräten abgemeldet; teile ihr das neue Passwort persönlich mit oder lass sie „Passwort vergessen“ nutzen.' }),
       feld('Neues Passwort', pw, 'mindestens 10 Zeichen'),
       feld('Wiederholen', pw2),
-      knopf('Passwort setzen', async () => {
-        if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
-        if (await speichern({ passwort: pw.value }, 'Passwort gesetzt.')) pw.value = pw2.value = '';
-      }),
+      ringKnopf('Passwort setzen', async () => { await speichern({ passwort: pw.value }); pw.value = pw2.value = ''; }, { pruefen: pwGleich(pw, pw2) }),
       h('h2', { class: 'label abstand', text: 'Benachrichtigungen' }),
       schalterListe(k.benachrichtigung || {}, k.rolle === 'admin', async (schl, an, box) => {
-        if (!(await speichern({ benachrichtigung: { [schl]: an } }, 'Gespeichert.'))) box.checked = !an;
+        try { await speichern({ benachrichtigung: { [schl]: an } }); } catch (err) { box.checked = !an; meldung(err.message, 'fehler'); }
       })),
     navigation('nutzer'));
 }
@@ -1118,34 +1261,29 @@ async function mailAnsicht() {
   const benutzer = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: m.benutzer });
   // kein Autofill: sonst trägt der Browser leicht das Passwort dieser Website statt des Postfachs ein
   const pw = h('input', { type: 'password', name: 'smtp-pw', autocomplete: 'off', 'data-1p-ignore': 'true', 'data-lpignore': 'true', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: m.passwortGesetzt ? 'gespeichert – leer lassen zum Behalten' : '' });
-  const zeigenKnopf = h('label', { class: 'pw-zeigen' }, h('input', { type: 'checkbox', onchange: e => { pw.type = e.target.checked ? 'text' : 'password'; } }), ' Passwort anzeigen');
   const absender = h('input', { type: 'email', autocapitalize: 'off', value: m.absender });
   const name = h('input', { type: 'text', value: m.name || 'Franzi & Mauritz' });
   const speichern = async () => {
-    try {
       await api('mail_speichern', { daten: { host: host.value, port: Number(port.value), benutzer: benutzer.value, passwort: pw.value, absender: absender.value, name: name.value } });
       pw.value = ''; pw.placeholder = 'gespeichert – leer lassen zum Behalten';
-      meldung('E-Mail-Versand gespeichert.');
-    } catch (err) { meldung(err.message, 'fehler'); }
   };
   const testen = async () => {
-    meldung('Sende Testnachricht …');
-    try { const r = await api('mail_test', { daten: {} }); meldung(`Testnachricht an ${r.an} gesendet.`); } catch (err) { meldung(err.message, 'fehler'); }
+    const r = await api('mail_test', { daten: {} });
+    meldung(`Testnachricht an ${r.an} gesendet.`);
   };
   seite(
     h('header', { class: 'vw-kopf' }, h('h1', { text: 'E-Mail-Versand' })),
-    h('form', { class: 'formular', onsubmit: ev => { ev.preventDefault(); speichern(); } },
+    h('form', { class: 'formular', onsubmit: ev => { ev.preventDefault(); ringTat(ev.currentTarget.querySelector('[type=submit]'), speichern); } },
       h('p', { class: 'hinweis', text: 'Für „Passwort vergessen“. Die Daten findest du im netcup-Webhosting-Panel beim Postfach. Sie werden nur auf dem Server gespeichert.' }),
       feld('SMTP-Server', host),
       feld('Port', port),
       feld('Benutzername', benutzer, 'meist die volle Adresse'),
       feld('Passwort des Postfachs', pw),
-      zeigenKnopf,
       feld('Absenderadresse', absender),
       feld('Absendername', name),
       h('div', { class: 'knopfreihe' },
         h('button', { type: 'submit', class: 'knopf', text: 'Speichern' }),
-        knopf('Testnachricht an mich', testen, 'knopf fertig'))),
+        ringKnopf('Testnachricht an mich', testen, { klasse: 'knopf fertig' }))),
     navigation('mail'));
 }
 
@@ -1163,17 +1301,12 @@ function infoseiteAnsicht(key) {
   text.value = stand[schluessel] || (key === 'ueber' && P.ueberStandard ? P.ueberStandard() : '');
   const kontakt = key === 'ueber' ? h('input', { type: 'email', inputmode: 'email', autocapitalize: 'off', autocomplete: 'off', value: stand.kontakt || '', oninput: geaendert }) : null;
   const speichernKnopf = h('button', { type: 'submit', class: 'knopf voll', text: 'Speichern' });
-  const speichern = async () => {
-    speichernKnopf.disabled = true;
-    try {
-      const r = await api('infoseite', { daten: { seite: key, text: text.value, ...(kontakt ? { kontakt: kontakt.value.trim() } : {}) } });
-      ungespeichert = false;
-      STAND.einstellungen = r.einstellungen;
-      if (P.seitenSetzen) P.seitenSetzen(r.einstellungen);
-      meldung('Gespeichert.');
-      location.hash = `#/einstellungen/${key}`;
-    } catch (err) { meldung(err.message, 'fehler'); speichernKnopf.disabled = false; }
-  };
+  const speichern = () => ringTat(speichernKnopf, async () => {
+    const r = await api('infoseite', { daten: { seite: key, text: text.value, ...(kontakt ? { kontakt: kontakt.value.trim() } : {}) } });
+    ungespeichert = false;
+    STAND.einstellungen = r.einstellungen;
+    if (P.seitenSetzen) P.seitenSetzen(r.einstellungen);
+  }, { bleibt: true, danach: () => { location.hash = `#/einstellungen/${key}`; } });
   seite(h('form', { onsubmit: ev => { ev.preventDefault(); speichern(); } },
     h('header', { class: 'vw-kopf' }, h('h1', { text: titel })),
     h('div', { class: 'formular' },
@@ -1204,11 +1337,10 @@ async function einladungAnsicht(token) {
   const email = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', required: true });
   const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10', required: true });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
-  const los = async e => {
+  const knopfLos = h('button', { type: 'submit', class: 'knopf voll', text: 'Konto anlegen' });
+  const los = e => {
     e.preventDefault();
-    if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
-    try { nachAnmeldung(await api('einladung_annehmen', { daten: { token, nick: nick.value, email: email.value, passwort: pw.value } })); }
-    catch (err) { meldung(err.message, 'fehler'); }
+    ringTat(knopfLos, () => api('einladung_annehmen', { daten: { token, nick: nick.value, email: email.value, passwort: pw.value } }), { pruefen: pwGleich(pw, pw2), bleibt: true, danach: nachAnmeldung });
   };
   seite(h('form', { class: 'login', onsubmit: los },
     h('h1', { text: 'Konto anlegen' }),
@@ -1217,23 +1349,22 @@ async function einladungAnsicht(token) {
     feld('E-Mail', email),
     feld('Passwort', pw, 'mindestens 10 Zeichen'),
     feld('Passwort wiederholen', pw2),
-    h('button', { type: 'submit', class: 'knopf voll', text: 'Konto anlegen' })));
+    knopfLos));
 }
 
 function passwortNeuAnsicht(token) {
   const pw = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10', required: true });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
-  const los = async e => {
+  const knopfLos = h('button', { type: 'submit', class: 'knopf voll', text: 'Passwort speichern' });
+  const los = e => {
     e.preventDefault();
-    if (pw.value !== pw2.value) { meldung('Die Passwörter stimmen nicht überein.', 'fehler'); return; }
-    try { nachAnmeldung(await api('passwort_neu', { daten: { token, passwort: pw.value } })); }
-    catch (err) { meldung(err.message, 'fehler'); }
+    ringTat(knopfLos, () => api('passwort_neu', { daten: { token, passwort: pw.value } }), { pruefen: pwGleich(pw, pw2), bleibt: true, danach: nachAnmeldung });
   };
   seite(h('form', { class: 'login', onsubmit: los },
     h('h1', { text: 'Neues Passwort' }),
     feld('Neues Passwort', pw, 'mindestens 10 Zeichen'),
     feld('Passwort wiederholen', pw2),
-    h('button', { type: 'submit', class: 'knopf voll', text: 'Passwort speichern' })));
+    knopfLos));
 }
 
 /* ---------- Reisen ---------- */
@@ -1261,14 +1392,10 @@ async function reisenAnsicht() {
         h('span', { class: 'titel', text: r.titel }),
         h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}${vonText(r)}` })),
       h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' }));
-    const w = wischZeile(zeile, [teilenKnopf(`Route „${r.titel}“ teilen`, () => routeTeilen(r)), loeschKnopf(`Route „${r.titel}“ löschen`, async () => {
-      try {
-        await api('reise_loeschen', { daten: { nr: r.nr } });
-        STAND.reisen = STAND.reisen.filter(x => x.nr !== r.nr);
-        zeileEntfernen(w);
-        meldung('Route gelöscht.');
-      } catch (err) { meldung(err.message, 'fehler'); }
-    })]);
+    const w = wischZeile(zeile, {
+      teilen: { label: `Route „${r.titel}“ teilen`, tat: () => routeTeilen(r) },
+      loeschen: { label: `Route „${r.titel}“ löschen`, frage: `Route „${r.titel}“ löschen?`, tat: el => eintragLoeschen('reise', r, el) },
+    });
     liste.append(w);
   }
   seite(
@@ -1330,9 +1457,11 @@ function reiseAnsicht(nr) {
       h('input', { type: 'radio', name: 'reisestatus', value: st, checked: r.status === st, onchange: () => {
         r.status = st;
         statusFeld.querySelectorAll('label').forEach(l => l.classList.toggle('an', l.querySelector('input').checked));
+        flaeche();
         geaendert();
       } }), STATUS_NAME[st]))),
     h('p', { class: 'hinweis', text: 'Online: auf der Website sichtbar, auch geplante Reisen. Verknüpfte Alben erscheinen nur, wenn sie selbst sichtbar sind.' }));
+  const flaeche = segmentFlaeche(statusFeld.querySelector('.segment'));
 
   const alben = [...STAND.alben].sort((a, b) => (b.jahr - a.jahr) || (b.monat - a.monat) || (b.nr - a.nr));
   const stoppsEl = h('div', { class: 'stopps' });
@@ -1358,13 +1487,16 @@ function reiseAnsicht(nr) {
       h('option', { value: '', text: 'Ohne Bilder' }),
       ...alben.map(a => h('option', { value: String(a.nr), text: `${a.titel} · ${MON[a.monat - 1]} ${a.jahr}`, selected: st.album === a.nr })));
     // Notiz erst nach Tipp auf das Sprechblasen-Symbol
-    const notiz = h('textarea', { rows: '2', maxlength: '600', 'aria-label': 'Notiz', placeholder: 'Notiz zum Stopp (erscheint auch ohne Bilder)', hidden: !st.notiz, oninput: () => { st.notiz = notiz.value; notizKnopf.classList.toggle('hat', !!notiz.value.trim()); geaendert(); } });
+    const notiz = h('textarea', { rows: '2', maxlength: '600', 'aria-label': 'Notiz', placeholder: 'Notiz zum Stopp (erscheint auch ohne Bilder)', oninput: () => { st.notiz = notiz.value; notizKnopf.classList.toggle('hat', !!notiz.value.trim()); geaendert(); } });
     notiz.value = st.notiz || '';
+    const notizHuelle = h('div', { class: 'stopp-notiz', hidden: !st.notiz, 'data-auf': st.notiz ? '1' : '' }, notiz);
     const notizKnopf = h('button', { type: 'button', class: `mini notiz-knopf${st.notiz ? ' hat' : ''}`, 'aria-label': 'Notiz', 'aria-expanded': String(!!st.notiz), icon: 'notiz', onclick: () => {
-      notiz.hidden = !notiz.hidden;
-      notizKnopf.setAttribute('aria-expanded', String(!notiz.hidden));
-      if (!notiz.hidden) notiz.focus();
+      const auf = notizKnopf.getAttribute('aria-expanded') !== 'true';
+      klappen(notizHuelle, auf, { luecke: 8 });
+      notizKnopf.setAttribute('aria-expanded', String(auf));
+      if (auf) notiz.focus({ preventScroll: true });
     } });
+    const weg = h('button', { type: 'button', class: 'mini gefahr', 'aria-label': `Stopp ${i + 1} entfernen, gedrückt halten`, icon: 'zu' });
     const karte = h('div', { class: 'stopp' },
       // nur im Sortiermodus sichtbar: Nummer und Name
       h('div', { class: 'stopp-kurz', 'aria-hidden': 'true' }, h('span', { class: 'stopp-nr zahl', text: nrText }), kurzName),
@@ -1372,9 +1504,16 @@ function reiseAnsicht(nr) {
         h('span', { class: 'stopp-nr zahl', text: nrText }),
         ort,
         notizKnopf,
-        h('button', { type: 'button', class: 'mini gefahr', 'aria-label': `Stopp ${i + 1} entfernen`, icon: 'zu', onclick: () => { r.stopps.splice(i, 1); geaendert(); zeichnen(); } })),
+        weg),
       h('div', { class: 'stopp-felder' }, datum, verkehr, album),
-      notiz);
+      notizHuelle);
+    halteSymbol(weg, 600, () => {
+      const i0 = r.stopps.indexOf(st);
+      if (i0 >= 0) r.stopps.splice(i0, 1);
+      geaendert();
+      rutschen([...stoppsEl.children].filter(x => x !== karte), () => karte.remove(), 300);
+      stoppsEl.querySelectorAll('.stopp').forEach((n, k) => n.querySelectorAll('.stopp-nr').forEach(x => { x.textContent = pad(k + 1, 2); }));
+    }, () => meldung('Zum Entfernen gedrückt halten.'), 'Stopp entfernen?');
     karte.stopp = st;
     stoppSortierbar(karte);
     return karte;
@@ -1392,9 +1531,13 @@ function reiseAnsicht(nr) {
       if (navigator.vibrate) navigator.vibrate(12);
       document.activeElement && document.activeElement.blur && document.activeElement.blur();
       stoppsEl.classList.add('sortieren');
+      stoppsEl.parentNode.classList.add('sortiert'); // Umgebung tritt zurück
       karte.classList.add('zieht');
       // nach dem Zusammenklappen: Karte mittig unter den Finger
       ziehen.griff = karte.getBoundingClientRect().height / 2;
+      // die zusammengeklappte Liste so rollen, dass der Platz der Karte unter dem Finger bleibt
+      const sc = stoppsEl.closest('.unterseite-scroll') || document.scrollingElement;
+      sc.scrollTop += karte.getBoundingClientRect().top - (y - ziehen.griff);
       setzenY(y);
     };
     karte.addEventListener('touchstart', e => {
@@ -1428,12 +1571,20 @@ function reiseAnsicht(nr) {
     });
     karte.addEventListener('contextmenu', e => { if (timer || ziehen) e.preventDefault(); });
   };
+  // Platz der gehaltenen Karte im Fenster, ohne ihre Verschiebung
+  const platzOben = k => stoppsEl.getBoundingClientRect().top + k.offsetTop - stoppsEl.offsetTop;
   const setzenY = y => {
     const k = ziehen.karte;
-    k.style.transition = 'none';
-    k.style.transform = '';
-    const basis = k.getBoundingClientRect().top;
-    k.style.transform = `translateY(${(y - ziehen.griff - basis).toFixed(1)}px) rotate(-2.5deg)`;
+    if (!ziehen.f) {
+      k.style.transition = 'none';
+      ziehen.f = feder(oben => {
+        const d = oben - platzOben(k);
+        k.style.transform = `translateY(${d.toFixed(1)}px) rotate(${(-2.5 * (0.3 + 0.7 * Math.min(1, Math.abs(d) / 28))).toFixed(2)}deg)`;
+      }, platzOben(k));
+    }
+    // Magnet: nahe an einem Platz zieht er die Karte an, dazwischen folgt sie wieder dem Finger
+    const basis = platzOben(k), roh = y - ziehen.griff - basis, reich = (k.offsetHeight + 10) * 0.58, a = Math.abs(roh) / reich;
+    ziehen.f.nach(basis + (a >= 1 ? roh : roh * a * a), { k: 1500, z: 0.9, rest: 0.2 });
   };
   const bewegen = y => {
     ziehen.y = y;
@@ -1445,13 +1596,15 @@ function reiseAnsicht(nr) {
       if (n === k) continue;
       const r0 = n.getBoundingClientRect();
       const mitte = r0.top + r0.height / 2;
-      if ((ni < ki && y < mitte) || (ni > ki && y > mitte)) {
+      const nah = (k.offsetHeight + 10) * 0.42; // rastet um, sobald gut die Hälfte des Wegs geschafft ist
+      if ((ni < ki && y < mitte + nah) || (ni > ki && y > mitte - nah)) {
         if (ni < ki) stoppsEl.insertBefore(k, n); else stoppsEl.insertBefore(k, n.nextSibling);
         const d = r0.top - n.getBoundingClientRect().top;
         n.style.transition = 'none';
         n.style.transform = `translateY(${d}px)`;
         n.getBoundingClientRect();
-        n.style.transition = 'transform .18s ease';
+        if (navigator.vibrate) navigator.vibrate(6);
+        n.style.transition = 'transform .22s cubic-bezier(.2, .8, .2, 1)';
         n.style.transform = '';
         break;
       }
@@ -1476,6 +1629,7 @@ function reiseAnsicht(nr) {
   const ablegen = () => {
     cancelAnimationFrame(rollen);
     const k = ziehen.karte;
+    if (ziehen.f) ziehen.f.halt();
     ziehen = null;
     const neu = [...stoppsEl.querySelectorAll('.stopp')].map(n => n.stopp);
     const anders = neu.some((st, i) => st !== r.stopps[i]);
@@ -1483,36 +1637,40 @@ function reiseAnsicht(nr) {
     k.style.transition = 'transform .2s ease';
     k.style.transform = '';
     setTimeout(() => {
+      const stelle = k.getBoundingClientRect().top;
       stoppsEl.classList.remove('sortieren');
+      stoppsEl.parentNode.classList.remove('sortiert');
       k.classList.remove('zieht');
       if (anders) { r.stopps = neu; geaendert(); }
       zeichnen();
+      const da = [...stoppsEl.querySelectorAll('.stopp')].find(n => n.stopp === k.stopp);
+      const sc = stoppsEl.closest('.unterseite-scroll') || document.scrollingElement;
+      if (da) sc.scrollTop += da.getBoundingClientRect().top - Math.max(80, Math.min(stelle, innerHeight - 300));
     }, 200);
   };
   zeichnen();
 
-  const speichern = async () => {
+  const speichernKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Route speichern', onclick: () => {
     if (!r.titel.trim()) { meldung('Bitte einen Titel eingeben.', 'fehler'); titel.focus(); return; }
-    const ohneOrt = r.stopps.filter(st => !st.ort).length;
-    try {
+    const ohneOrt = r.stopps.filter(st => !st.ort).length, neu = !r.nr;
+    ringTat(speichernKnopf, async () => {
       const antwort = await api('reise_speichern', { daten: r });
-      const neu = !r.nr;
       Object.assign(r, antwort.reise);
       const liste = STAND.reisen || (STAND.reisen = []);
       const i = liste.findIndex(x => x.nr === r.nr);
       if (i >= 0) liste[i] = structuredClone(antwort.reise); else liste.push(structuredClone(antwort.reise));
       ungespeichert = false;
       standEl.textContent = `Route ${pad(r.nr, 2)} · gespeichert`;
-      meldung(ohneOrt ? `Gespeichert. ${ohneOrt} Stopp${ohneOrt === 1 ? '' : 's'} ohne Ort wurde${ohneOrt === 1 ? '' : 'n'} weggelassen.` : 'Route gespeichert.');
-      if (neu) location.replace(`#/einstellungen/reise/${r.nr}`);
-      else zeichnen();
-    } catch (err) { meldung(err.message, 'fehler'); }
-  };
-  let loeschenBereit = false;
-  const loeschenKnopf = h('button', { type: 'button', class: 'link gefahr', text: 'Route löschen', onclick: async () => {
-    if (!loeschenBereit) { loeschenBereit = true; loeschenKnopf.textContent = 'Wirklich löschen? Nochmals tippen'; setTimeout(() => { loeschenBereit = false; loeschenKnopf.textContent = 'Route löschen'; }, 4000); return; }
-    try { await api('reise_loeschen', { daten: { nr: r.nr } }); STAND.reisen = (STAND.reisen || []).filter(x => x.nr !== r.nr); ungespeichert = false; meldung('Route gelöscht.'); location.hash = '#/einstellungen/reisen'; } catch (err) { meldung(err.message, 'fehler'); }
+    }, { bleibt: neu, danach: () => {
+      if (ohneOrt) meldung(`${ohneOrt} Stopp${ohneOrt === 1 ? '' : 's'} ohne Ort wurde${ohneOrt === 1 ? '' : 'n'} weggelassen.`);
+      if (neu) location.replace(`#/einstellungen/reise/${r.nr}`); else if (ohneOrt) zeichnen();
+    } });
   } });
+  const loeschenKnopf = r.nr ? loeschBalken('Route löschen', `Route „${r.titel}“ löschen?`, () => {
+    ungespeichert = false;
+    eintragLoeschen('reise', r, null);
+    location.hash = '#/einstellungen/reisen';
+  }) : null;
 
   seite(
     h('header', { class: 'vw-kopf schmal' }, standEl),
@@ -1524,8 +1682,8 @@ function reiseAnsicht(nr) {
       h('h2', { class: 'label abstand', text: 'Stopps' }),
       h('p', { class: 'hinweis', text: 'Reihenfolge = Route. Zum Umsortieren einen Stopp gedrückt halten und ziehen. Bilder sind optional: Stopps ohne Album erscheinen als Textblatt.' }),
       stoppsEl,
-      knopf('Route speichern', speichern, 'knopf voll'),
-      r.nr ? loeschenKnopf : null),
+      speichernKnopf,
+      loeschenKnopf),
     navigation('reisen'));
   if (!r.nr) titel.focus();
 }
@@ -1596,7 +1754,7 @@ function verlassen() {
 }
 addEventListener('beforeunload', e => { if (ungespeichert) { if (sofortSpeichern && AKTUELL && AKTUELL.seite === 'album' && AKTUELL.nr) { sofortSpeichern(); return; } e.preventDefault(); e.returnValue = ''; } });
 
-window.Verwaltung = { zeigen, verlassen };
+window.Verwaltung = { zeigen, verlassen, abschliessen: jetztAusfuehren };
 
 /* Regionen (übergeordnete Verwaltungsebenen) fehlender Orte still im Hintergrund nachtragen */
 let regionenLaeuft = false;
