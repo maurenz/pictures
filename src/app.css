@@ -418,14 +418,14 @@ html.reise-offen { overflow: hidden; }
 .einst-anleitung { margin-top: 18px; }
 .anleitung h1 { margin-bottom: 14px; }
 .anl-kapitel { border-bottom: 1px solid #eee; }
-.anl-kapitel h2 { margin: 0; font-size: 17px; font-weight: 400; }
-.anl-kapitel h2 button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 54px; text-align: left; }
+.anl-kapitel h2 { margin: 0; font-size: 24px; font-weight: 300; line-height: 1.15; }
+.anl-kapitel h2 button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 64px; text-align: left; }
 .anl-kapitel h2 .pfeil { display: flex; color: #9a9a9a; transform: rotate(90deg); transition: transform .25s var(--aus); }
-.anl-kapitel h2 button[aria-expanded="true"] { font-weight: 600; }
+.anl-kapitel h2 button[aria-expanded="true"] { font-weight: 700; }
 .anl-kapitel h2 button[aria-expanded="true"] .pfeil { transform: rotate(-90deg); }
 .anl-inhalt { padding: 4px 0 26px; }
 .anl-schritt + .anl-schritt { margin-top: 32px; }
-.anl-schritt h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+.anl-schritt h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--grau); }
 .anl-bild { position: relative; overflow: hidden; max-width: 440px; border: 1px solid #dcdcdc; border-radius: 14px; background: #f7f7f7; }
 .anl-bild img { width: 100%; height: 100%; }
 .anl-bild svg { position: absolute; inset: 0; width: 100%; height: 100%; }

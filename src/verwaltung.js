@@ -400,6 +400,37 @@ function statusText(a) {
   return 'Entwurf';
 }
 
+/* Runder Speicherstatus neben „Vorschau“: kreist beim Bearbeiten, zeichnet nach dem Speichern einen grünen Haken.
+   Mehrere Vorgänge (Angaben, Fotos, Reihenfolge) laufen zusammen: fertig erst, wenn keiner mehr offen ist. */
+function speicherRing(antippen) {
+  const el = h('button', { type: 'button', class: 'speicher-ring', onclick: antippen });
+  el.innerHTML = '<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="r-grund" cx="26" cy="26" r="24.5"/><circle class="r-bogen" cx="26" cy="26" r="24.5" pathLength="100"/><path class="r-haken" pathLength="100" d="M17.5 26.8 23.4 32.6 34.8 20.6"/><path class="r-fehler" d="M26 17.5v11M26 34v.1"/></svg>';
+  const ansage = h('span', { class: 'unsichtbar', role: 'status' });
+  const TEXT = { ruht: 'Alles gespeichert', laeuft: 'Wird gespeichert', fertig: 'Gespeichert', fehler: 'Nicht gespeichert, erneut versuchen', fehlt: 'Angaben unvollständig, noch nicht gespeichert' };
+  const offen = new Set();
+  let seit = 0, fehler = '', zeit = 0;
+  const zeigen = z => {
+    if (el.dataset.stand === z) return;
+    el.dataset.stand = z;
+    el.setAttribute('aria-label', TEXT[z]);
+    if (z !== 'ruht') ansage.textContent = TEXT[z];
+  };
+  zeigen('ruht');
+  return {
+    el, ansage,
+    start(was) { clearTimeout(zeit); if (!offen.size) { seit = performance.now(); fehler = ''; } offen.add(was); zeigen('laeuft'); },
+    // art: '' = gespeichert, 'fehler' oder 'fehlt'
+    ende(was, art = '') {
+      offen.delete(was);
+      if (art) fehler = art;
+      if (offen.size) return;
+      clearTimeout(zeit);
+      // sehr kurze Vorgänge trotzdem sichtbar machen, sonst flackert der Ring nur
+      zeit = setTimeout(() => zeigen(fehler || 'fertig'), Math.max(0, 600 - (performance.now() - seit)));
+    },
+  };
+}
+
 function albumAnsicht(nr) {
   const vorhanden = nr ? STAND.alben.find(a => a.nr === nr) : null;
   if (nr && !vorhanden) { location.hash = '#/einstellungen/alben'; return; }
@@ -407,14 +438,17 @@ function albumAnsicht(nr) {
   const a = vorhanden ? structuredClone(vorhanden) : { nr: null, titel: '', ort: null, monat: jetzt.getMonth() + 1, jahr: jetzt.getFullYear(), text: '', status: 'entwurf', fotos: [], titelbild: null };
   ungespeichert = false;
   let timer = null;
+  const ring = speicherRing(() => { if (ungespeichert && a.nr) { ring.start('angaben'); speichern(); } });
   const geaendert = () => {
     ungespeichert = true;
     if (!a.nr) return;
     // bestehendes Album: Änderungen automatisch speichern, sobald die Angaben gültig sind
     clearTimeout(timer);
+    timer = null;
     const jahrOk = a.jahr >= 1900 && a.jahr <= new Date().getFullYear() + 1;
-    if (!a.titel.trim() || !jahrOk) { standEl.textContent = !a.titel.trim() ? 'Titel fehlt' : 'Jahr prüfen'; return; }
+    if (!a.titel.trim() || !jahrOk) { standEl.textContent = !a.titel.trim() ? 'Titel fehlt' : 'Jahr prüfen'; ring.start('angaben'); ring.ende('angaben', 'fehlt'); return; }
     standEl.textContent = 'Speichert …';
+    ring.start('angaben');
     timer = setTimeout(speichern, 700);
   };
 
@@ -504,13 +538,15 @@ function albumAnsicht(nr) {
     const loeschen = h('button', { type: 'button', class: 'k-loeschen', 'aria-label': `Foto ${pad(k + 1, 3)} löschen`, icon: 'zu' });
     loeschen.addEventListener('click', async () => {
       if (!loeschenBereit) { loeschenBereit = true; loeschen.classList.add('bereit'); loeschen.textContent = 'Löschen?'; setTimeout(() => { loeschenBereit = false; loeschen.classList.remove('bereit'); loeschen.innerHTML = ICON.zu; }, 3000); return; }
+      ring.start('foto');
       try {
         const r = await api('foto_loeschen', { daten: { nr: a.nr, foto: f.nr } });
         a.fotos = r.album.fotos; a.titelbild = r.album.titelbild;
         syncStand(r.album);
         fotosZeichnen();
         meldung('Foto gelöscht.');
-      } catch (err) { meldung(err.message, 'fehler'); }
+        ring.ende('foto');
+      } catch (err) { ring.ende('foto', 'fehler'); meldung(err.message, 'fehler'); }
     });
     return h('div', { class: 'kachel', 'data-nr': f.nr },
       h('img', { src: `media/${a.nr}/${pad(f.nr, 3)}-400.${f.ext}`, alt: '', loading: 'lazy', draggable: 'false' }),
@@ -551,6 +587,7 @@ function albumAnsicht(nr) {
   const abarbeiten = async () => {
     if (laeuft) return;
     laeuft = true;
+    ring.start('upload');
     let fertig = 0, uebersprungen = 0, fehlgeschlagen = 0;
     const inDiesemLauf = new Set();
     while (schlange.length) {
@@ -585,19 +622,22 @@ function albumAnsicht(nr) {
       }
     }
     laeuft = false;
+    ring.ende('upload', fehlgeschlagen ? 'fehler' : '');
     if (fehlgeschlagen) meldung(`${fertig} hochgeladen, ${fehlgeschlagen} fehlgeschlagen. „Erneut“ antippen zum Wiederholen.`, 'fehler');
     else if (fertig || uebersprungen) meldung('Upload abgeschlossen.');
   };
   sortierbar(raster, async ordnung => {
     const vorher = a.fotos.map(f => f.nr).join();
     if (ordnung.join() === vorher) return;
+    ring.start('ordnung');
     try {
       const r = await api('reihenfolge', { daten: { nr: a.nr, fotos: ordnung } });
       a.fotos = r.album.fotos;
       syncStand(r.album);
       fotosZeichnen();
       meldung('Reihenfolge gespeichert, Nummern angepasst.');
-    } catch (err) { meldung(err.message, 'fehler'); fotosZeichnen(); }
+      ring.ende('ordnung');
+    } catch (err) { ring.ende('ordnung', 'fehler'); meldung(err.message, 'fehler'); fotosZeichnen(); }
   });
   // Dateien auch per Ziehen ablegen (Desktop)
   fotoBereich.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); fotoBereich.classList.add('ablage'); } });
@@ -614,21 +654,26 @@ function albumAnsicht(nr) {
   const standEl = h('span', { class: 'album-nr zahl' });
   const standZeigen = () => { standEl.textContent = a.nr ? `Album ${nummerText(a.nr)} · Gespeichert` : 'Neu'; };
   standZeigen();
+  let laeufe = 0;
   const speichern = async () => {
     clearTimeout(timer);
+    timer = null;
+    ring.start('angaben');
+    const lauf = ++laeufe; // während des Speicherns weitergetippt: der spätere Lauf meldet das Ergebnis
     try {
       const r = await api('album_speichern', { daten: { nr: a.nr, titel: a.titel, ort: a.ort, monat: a.monat, jahr: a.jahr, text: a.text, status: a.status } });
       const neu = !a.nr;
       const warOnline = vorhanden && vorhanden.status === 'online';
       syncStand(r.album);
-      ungespeichert = false;
+      if (!timer) ungespeichert = false;
       if (a.ort && !a.ort.regionen) regionenNachtragen();
       if (neu) { meldung('Album erstellt.'); location.replace(`#/einstellungen/album/${r.album.nr}`); return true; }
       try { STAND.nummern = (await api('daten')).nummern; } catch { /* egal */ }
-      standZeigen();
+      if (!timer) standZeigen();
+      if (lauf === laeufe && !timer) ring.ende('angaben');
       if (r.album.status === 'online' && !warOnline && !r.album.fotos.length) meldung('Hinweis: Ohne Fotos erscheint das Album nicht auf der Website.');
       return true;
-    } catch (err) { standEl.textContent = 'Nicht gespeichert'; meldung(err.message, 'fehler'); return false; }
+    } catch (err) { standEl.textContent = 'Nicht gespeichert'; ring.ende('angaben', 'fehler'); meldung(err.message, 'fehler'); return false; }
   };
   sofortSpeichern = () => { if (ungespeichert && a.nr) speichern(); };
   const erstellenKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Erstellen', onclick: speichern });
@@ -666,7 +711,7 @@ function albumAnsicht(nr) {
       statusFeld,
       fotoBereich,
       loeschKnopf),
-    h('div', { class: 'vw-leiste' }, a.nr ? vorschauKnopf : erstellenKnopf));
+    h('div', { class: 'vw-leiste mit-ring' }, a.nr ? vorschauKnopf : erstellenKnopf, ring.el, ring.ansage));
   ortEingabe.id = 'ortfeld';
   if (!vorhanden) titel.focus();
 }
