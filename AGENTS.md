@@ -97,6 +97,8 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   HTTPS erzwungen, Hilfsdateien gesperrt). Neue Mail-Betreffs immer über `mime_kopf()`.
 - Scrollen am Handy (< 960px): das Dokument scrollt nie (`body` fest), jede `.ansicht` scrollt in sich; Kopf und Leiste
   hängen so nicht am Dokument-Scroll (iOS verschob sie sonst mitten in die Seite). Am Desktop scrollt das Dokument.
+- Teilen: `teilen()` in `app.js` (Web Share, sonst Link kopieren), Wischen in den Listen über `window.Pictures.teilen`. Geteilt wird immer
+  die Adresse ohne Kontoschlüssel; Alben „Mit Link“ mit dem Freigabelink (`?f=`).
 - Anleitung (`#/einstellungen/anleitung`, `src/anleitung.js`): Kapitel und Stichworte dort, Bilder und Gestenpositionen aus
   `python3 tools/anleitung/bilder.py` (startet eine Wegwerf-Kopie mit erfundenen Daten). Nach sichtbaren Änderungen an der
   Oberfläche neu ausführen, dann `./build.sh`. Keine echten Fotos verwenden, das Repository ist öffentlich.

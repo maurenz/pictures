@@ -25,7 +25,7 @@ const KAPITEL = [
     ['album-blaettern', 'Blättern', ['Nach links oder rechts wischen']],
     ['album-zoomen', 'Zoomen', ['Zwei Finger auseinander', 'Loslassen: Foto springt zurück']],
     ['album-schliessen', 'Schließen', ['Foto nach unten ziehen']],
-    ['album-info', 'Knöpfe oben', ['1 Infos zu Album und Foto', '2 Heller oder dunkler Hintergrund']],
+    ['album-info', 'Knöpfe oben', ['1 Infos zu Album und Foto', '2 Heller oder dunkler Hintergrund', '3 Foto teilen']],
   ]],
   ['Routen ansehen', [
     ['route-schalter', 'Umschalten', ['Knopf oben rechts: Alben oder Routen']],
@@ -49,7 +49,9 @@ const KAPITEL = [
     ['stopp-sortieren', 'Reihenfolge', ['Nummer gedrückt halten', 'Dann nach oben oder unten ziehen']],
   ]],
   ['Teilen', [
-    ['teilen-neu', 'Link anlegen', ['Einstellungen, Freigaben, „+ Neuer Link“']],
+    ['teilen-foto', 'Ein Foto', ['Teilen-Symbol oben rechts im Album', 'Öffnet das Teilen-Menü des Handys mit dem Link']],
+    ['teilen-zeile', 'Album oder Route', ['Einstellungen, Alben oder Routen', 'Zeile nach links wischen, „Teilen“']],
+    ['teilen-neu', 'Eigener Link für Alben „Mit Link“', ['Einstellungen, Freigaben, „+ Neuer Link“']],
     ['teilen-tabelle', 'Alben zuordnen', ['1 Haken setzen: Album gehört zum Link', '2 „Kopieren“ und den Link verschicken', '„Aktiv“ schaltet den Link ab', '„Neu erzeugen“ macht den alten ungültig']],
   ]],
   ['Löschen', [

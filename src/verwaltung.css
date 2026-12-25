@@ -207,7 +207,9 @@
 /* Zeile nach links wischen: Löschen dahinter */
 .vw .wisch { position: relative; overflow: hidden; transition: height .3s ease, opacity .3s ease; }
 .vw .wisch > .zeile { position: relative; z-index: 1; background: var(--weiss, #fff); touch-action: pan-y; }
-.vw .wisch-knopf { position: absolute; inset: 0 0 0 auto; width: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #c7422c; color: #fff; font-size: 12px; border: 0; }
+.vw .wisch-knoepfe { position: absolute; inset: 0 0 0 auto; display: flex; }
+.vw .wisch-knopf { width: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #c7422c; color: #fff; font-size: 12px; border: 0; }
+.vw .wisch-knopf.teilen { background: #5a5a5a; }
 .vw .wisch-knopf.aus { background: transparent; }
 .vw .wisch.weg { height: 0 !important; opacity: 0; }
 .vw .konto-zeile.geloescht .titel, .vw .konto-zeile.geloescht .nr { color: var(--grau); text-decoration: line-through; }

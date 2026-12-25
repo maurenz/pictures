@@ -17,20 +17,22 @@ const ICON = {
   griff: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>`,
   zu: `<svg width="16" height="16" viewBox="0 0 24 24" ${S}><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>`,
   notiz: `<svg width="20" height="20" viewBox="0 0 24 24" ${S}><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.2V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/><path d="M8 10h8M8 13h5"/></svg>`,
+  teilen: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M8.5 9.5H7A1.5 1.5 0 0 0 5.5 11v8A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17 9.5h-1.5"/><path d="M12 14.5V3.5"/><path d="M8.6 6.8 12 3.4l3.4 3.4"/></svg>`,
   muell: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M4 7h16"/><path d="M9.5 7V4.8h5V7"/><path d="M6.5 7l.9 12.2h9.2L17.5 7"/><path d="M10.3 10.5v5.5M13.7 10.5v5.5"/></svg>`,
 };
 
-/* ---------- Zeile nach links wischen: Aktion dahinter (Löschen) ---------- */
+/* ---------- Zeile nach links wischen: Aktionen dahinter (Teilen, Löschen) ---------- */
 
 let WISCH_ZU = null;
 document.addEventListener('touchstart', e => {
   if (WISCH_ZU && !(e.target instanceof Element && e.target.closest('.wisch.offen'))) WISCH_ZU();
 }, { passive: true });
 
-/* knopf: Element hinter der Zeile; gesperrt: Zeile lässt sich nur ein Stück ziehen und federt zurück */
+/* knopf: Element oder Liste von Elementen hinter der Zeile; gesperrt: Zeile lässt sich nur ein Stück ziehen und federt zurück */
 function wischZeile(zeile, knopf, gesperrt = false) {
-  const wrap = h('div', { class: 'wisch' }, knopf, zeile);
-  const BREITE = 92;
+  const knoepfe = [].concat(knopf);
+  const wrap = h('div', { class: 'wisch' }, h('div', { class: 'wisch-knoepfe' }, ...knoepfe), zeile);
+  const BREITE = 92 * knoepfe.length;
   let start = null, dx = 0, offen = false, aktiv = false, gewischt = false;
   const setzen = (x, weich) => {
     zeile.style.transition = weich ? 'transform .34s cubic-bezier(.2, .9, .25, 1.15)' : 'none';
@@ -62,12 +64,12 @@ function wischZeile(zeile, knopf, gesperrt = false) {
   }, { passive: false });
   const ende = () => {
     if (!start) return;
-    const war = aktiv;
+    const war = aktiv, war0 = offen;
     start = null; aktiv = false;
     if (!war) return;
     gewischt = true;
     setTimeout(() => { gewischt = false; }, 350);
-    if (!gesperrt && dx < -BREITE / 2) { offen = true; wrap.classList.add('offen'); setzen(-BREITE, true); WISCH_ZU = zu; }
+    if (!gesperrt && dx < (war0 ? 46 - BREITE : -46)) { offen = true; wrap.classList.add('offen'); setzen(-BREITE, true); WISCH_ZU = zu; }
     else zu();
   };
   wrap.addEventListener('touchend', ende);
@@ -85,7 +87,24 @@ function zeileEntfernen(wrap) {
   setTimeout(() => wrap.remove(), 320);
 }
 
-const loeschKnopf = (label, aktion) => h('button', { type: 'button', class: 'wisch-knopf', 'aria-label': label, onclick: aktion }, h('span', { icon: 'muell' }), h('span', { text: 'Löschen' }));
+const loeschKnopf = (label, aktion) => h('button', { type: 'button', class: 'wisch-knopf loeschen', 'aria-label': label, onclick: aktion }, h('span', { icon: 'muell' }), h('span', { text: 'Löschen' }));
+const teilenKnopf = (label, aktion) => h('button', { type: 'button', class: 'wisch-knopf teilen', 'aria-label': label, onclick: () => { if (WISCH_ZU) WISCH_ZU(); aktion(); } }, h('span', { icon: 'teilen' }), h('span', { text: 'Teilen' }));
+
+function albumTeilen(a) {
+  const P = window.Pictures;
+  if (!a.fotos.length) { meldung('Das Album hat noch keine Fotos.', 'fehler'); return; }
+  if (a.status === 'online') { P.teilen(a.titel, `#/album/${a.nr}`); return; }
+  if (a.status !== 'link') { meldung('Das Album ist noch ein Entwurf. Zum Teilen auf „Online“ oder „Mit Link“ stellen.', 'fehler'); return; }
+  const links = (STAND.freigaben || []).filter(f => f.aktiv && f.alben.includes(a.nr));
+  if (links.length === 1) P.teilen(a.titel, `#/album/${a.nr}`, `?f=${links[0].token}`);
+  else meldung(links.length ? 'Das Album gehört zu mehreren Links. Unter „Freigaben“ den passenden kopieren.' : 'Das Album ist keinem aktiven Link zugeordnet. Unter „Freigaben“ den Haken setzen.', 'fehler');
+}
+
+function routeTeilen(r) {
+  if (r.status !== 'online') { meldung('Die Route ist noch ein Entwurf. Zum Teilen auf „Online“ stellen.', 'fehler'); return; }
+  if (!r.stopps.length) { meldung('Die Route hat noch keine Stopps.', 'fehler'); return; }
+  window.Pictures.teilen(r.titel, `#/reise/${r.nr}`);
+}
 
 /* ---------- Hilfen ---------- */
 
@@ -354,14 +373,14 @@ async function listeAnsicht() {
         h('span', { class: 'titel', text: a.titel }),
         h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) }));
-    const w = wischZeile(zeile, loeschKnopf(`Album „${a.titel}“ löschen`, async () => {
+    const w = wischZeile(zeile, [teilenKnopf(`Album „${a.titel}“ teilen`, () => albumTeilen(a)), loeschKnopf(`Album „${a.titel}“ löschen`, async () => {
       try {
         await api('album_loeschen', { daten: { nr: a.nr } });
         STAND.alben = STAND.alben.filter(x => x.nr !== a.nr);
         zeileEntfernen(w);
         meldung('Album gelöscht.');
       } catch (err) { meldung(err.message, 'fehler'); }
-    }));
+    })]);
     liste.append(w);
   }
   seite(
@@ -1184,14 +1203,14 @@ async function reisenAnsicht() {
         h('span', { class: 'titel', text: r.titel }),
         h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}${vonText(r)}` })),
       h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' }));
-    const w = wischZeile(zeile, loeschKnopf(`Route „${r.titel}“ löschen`, async () => {
+    const w = wischZeile(zeile, [teilenKnopf(`Route „${r.titel}“ teilen`, () => routeTeilen(r)), loeschKnopf(`Route „${r.titel}“ löschen`, async () => {
       try {
         await api('reise_loeschen', { daten: { nr: r.nr } });
         STAND.reisen = STAND.reisen.filter(x => x.nr !== r.nr);
         zeileEntfernen(w);
         meldung('Route gelöscht.');
       } catch (err) { meldung(err.message, 'fehler'); }
-    }));
+    })]);
     liste.append(w);
   }
   seite(
