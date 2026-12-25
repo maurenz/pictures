@@ -1,6 +1,7 @@
 /* Foto-Portfolio · öffentliche Website */
 import { anleitungBauen } from './anleitung.js';
-import { geoOrthographic, geoPath, geoDistance, geoContains, geoCentroid } from 'd3-geo';
+import { blattFeder, feder, gummi, linieZeichnen, mitAuge, mitRing, pfeilZieht, staffeln, teilStrecke, tempoMesser, ziehSchalter, zumHaken } from './bewegung.js';
+import { geoOrthographic, geoPath, geoDistance, geoInterpolate, geoContains, geoCentroid } from 'd3-geo';
 import { feature, merge } from 'topojson-client';
 import ISO from './iso.json';
 import REGIONEN from './regionen.json';
@@ -16,6 +17,7 @@ const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 const DESKTOP = matchMedia('(min-width: 960px)');
 const RUHIG = matchMedia('(prefers-reduced-motion: reduce)');
 const MAUS = matchMedia('(hover: hover) and (pointer: fine)');
+const GEO = { geoDistance, geoInterpolate };
 const TEMPO = 340; // Zeitstrahl: mittlere Pixel pro Sekunde (sanft an- und auslaufend)
 
 const S = 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -764,11 +766,14 @@ class Globus {
       l.setAttribute('d', this.glatt(nurSichtbar(fein ? lt : lt110, 'MultiLineString')));
     }
     // Routen als Großkreisbögen zwischen den Stopps
-    const linien = liste => ({ type: 'MultiLineString', coordinates: liste.filter(r => r.stopps.length > 1).map(r => r.stopps.map(st => [st.ort.lon, st.ort.lat])) });
+    const jetzt = performance.now();
+    const anteil = seit => { const x = seit ? Math.max(0, Math.min(1, (jetzt - seit) / 1300)) : 1; if (x < 1) this.planen(); return x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x); };
+    const linien = (liste, t) => ({ type: 'MultiLineString', coordinates: liste.filter(r => r.stopps.length > 1).map(r => teilStrecke(r.stopps.map(st => [st.ort.lon, st.ort.lat]), t, GEO)).filter(l => l.length > 1) });
+    const tAlle = this.routen ? anteil(this.routeSeit) : 1, tHervor = this.hervorKennung ? anteil(this.hervorSeit) : 1;
     const routen = this.routen || [];
-    this.routeVoll.setAttribute('d', this.pfad(linien(routen.filter(r => !r.geplant))) || '');
-    this.routeGeplant.setAttribute('d', this.pfad(linien(routen.filter(r => r.geplant))) || '');
-    this.routeHervor.setAttribute('d', this.pfad(linien((this.hervorAlben || []).filter(a => a.istReise))) || '');
+    this.routeVoll.setAttribute('d', this.pfad(linien(routen.filter(r => !r.geplant), tAlle)) || '');
+    this.routeGeplant.setAttribute('d', this.pfad(linien(routen.filter(r => r.geplant), tAlle)) || '');
+    this.routeHervor.setAttribute('d', this.pfad(linien((this.hervorAlben || []).filter(a => a.istReise), tHervor)) || '');
     // Orte, die weiter als ABSTAND Pixel auseinanderliegen, getrennt zeigen
     const theta = Globus.ABSTAND / (this.r * this.skala);
     if (theta !== this.theta) { this.theta = theta; this.punkteSetzen(this.schnitt(theta)); }
@@ -964,6 +969,10 @@ class Globus {
   }
 
   hervorheben(alben) {
+    // neu gewählte Route: ihre Linie läuft von Ort zu Ort
+    const kennung = (alben || []).filter(a => a.istReise).map(a => a.nr).join();
+    if (kennung && kennung !== this.hervorKennung && !ruhig()) this.hervorSeit = performance.now();
+    this.hervorKennung = kennung;
     this.hervorAlben = alben;
     for (const [p, knopf] of this.knoepfe) {
       const an = !!alben && alben.length > 0 && p.alben.some(a => alben.includes(a));
@@ -990,6 +999,7 @@ class Globus {
   }
 
   routenSetzen(reisen) {
+    if (reisen && !this.routen && !ruhig()) this.routeSeit = performance.now() + 200;
     this.routen = reisen;
     this.svg.classList.toggle('mit-routen', !!reisen);
     this.planen();
@@ -1299,7 +1309,7 @@ function bogenBauen(eintraege) {
     const raster = h('div', { class: 'bogen-raster' });
     for (const { album: a, f, k } of e.fotos) {
       raster.append(h('a', { class: 'bogen-foto', href: `#/album/${a.nr}/${k + 1}`, 'aria-label': `Foto ${a.nrText}/${pad(k + 1, 3)}`, style: { animationDelay: `${Math.min(i++ * 0.025, 1.2)}s` } },
-        h('span', { class: 'bild' }, h('img', { src: bildUrl(a, f, 400), alt: '', loading: 'lazy', decoding: 'async', width: f.w, height: f.h, style: platzhalter(f) })),
+        h('span', { class: 'bild' }, h('img', { class: 'schimmert', src: bildUrl(a, f, 400), alt: '', loading: 'lazy', decoding: 'async', width: f.w, height: f.h, style: platzhalter(f) })),
         h('span', { class: 'fnr zahl', text: `${a.nrText}/${pad(k + 1, 3)}` })));
     }
     el.append(h('section', { class: 'bogen-album', 'data-nr': e.istReise ? null : e.nr, 'aria-label': e.titel },
@@ -1418,7 +1428,12 @@ function blattZeigen(p) {
   app.globus.hervorheben(p.alben);
   // den gewählten Punkt mittig in den freien Kartenbereich über der Liste rücken
   const blatt = app.blatt;
-  blattWischen(blatt);
+  if (!DESKTOP.matches) {
+    blatt.feder = blattFeder(blatt, { scroller: () => blatt.querySelector('.blatt-scroll'), zu: v => { blatt.tempo = v; blattSchliessen(); } });
+    blatt.feder.unten();
+    blatt.feder.auf();
+    staffeln(liste.children, { ab: 90 });
+  }
   requestAnimationFrame(() => {
     if (app.blatt !== blatt) return;
     // sichtbare Höhe = die ersten fünf Einträge, auch wenn Titel zweizeilig sind
@@ -1439,43 +1454,6 @@ function blattZeigen(p) {
     app.globus.zeigen(p, oben, unten);
   });
 }
-/* Liste nach unten wegziehen (Touch): folgt dem Finger, ab einer kurzen Strecke schließt sie */
-function blattWischen(blatt) {
-  let start = null, dy = 0;
-  blatt.addEventListener('animationend', () => { if (!blatt.classList.contains('raus')) blatt.style.animation = 'none'; }, { once: true });
-  blatt.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) { start = null; return; }
-    const sc = blatt.querySelector('.blatt-scroll');
-    // in der Liste nur, wenn sie ganz oben steht (sonst scrollt sie)
-    if (sc.contains(e.target) && sc.scrollTop > 0) { start = null; return; }
-    start = e.touches[0].clientY;
-    dy = 0;
-  }, { passive: true });
-  blatt.addEventListener('touchmove', e => {
-    if (start === null) return;
-    dy = e.touches[0].clientY - start;
-    if (dy <= 0) { blatt.style.transform = ''; return; }
-    e.preventDefault();
-    blatt.style.transition = 'none';
-    blatt.style.transform = `translateY(${dy}px)`;
-  }, { passive: false });
-  const ende = () => {
-    if (start === null) return;
-    start = null;
-    if (dy > 70) {
-      blatt.style.transition = 'transform .24s cubic-bezier(.4, 0, 1, 1)';
-      blatt.style.transform = 'translateY(110%)';
-      blatt.gewischt = true;
-      setTimeout(() => { if (app.blatt === blatt) blattSchliessen(); }, ruhig() ? 0 : 200);
-    } else if (dy > 0) {
-      blatt.style.transition = 'transform .35s cubic-bezier(.3, 1.4, .5, 1)';
-      blatt.style.transform = '';
-    }
-  };
-  blatt.addEventListener('touchend', ende);
-  blatt.addEventListener('touchcancel', ende);
-}
-
 // Wechsel zwischen Handy- und Desktop-Darstellung: Liste hängt woanders, also schließen
 DESKTOP.addEventListener('change', () => { if (app.blatt) blattSchliessen(); });
 
@@ -1483,10 +1461,8 @@ function blattSchliessen(gleichNeu = false) {
   if (app.blatt) {
     const alt = app.blatt;
     app.blatt = null;
-    if (alt.gewischt) alt.remove();
+    if (alt.feder) { alt.style.pointerEvents = 'none'; alt.feder.raus(alt.tempo || 0, () => alt.remove()); }
     else {
-      alt.style.animation = '';
-      alt.style.transform = '';
       alt.classList.add('raus');
       setTimeout(() => alt.remove(), ruhig() ? 0 : 340);
     }
@@ -1678,6 +1654,7 @@ function personenMenueZeigen(marke) {
   menue.style.top = `${Math.round(r.bottom + 8)}px`;
   menue.style.left = `${Math.round(r.left)}px`;
   document.body.append(schleier, menue);
+  staffeln(menue.children, { ab: 60, schritt: 45, weit: -10 });
   const an = menue.querySelector('.an');
   if (an) an.focus({ preventScroll: true });
 }
@@ -1817,11 +1794,11 @@ function einstellungenBauen() {
   const gruppe = (titel, ...zeilen) => h('section', { class: 'einst-gruppe' }, h('h2', { text: titel }), ...zeilen);
   const zeile = (text, href) => h('a', { class: 'einst-zeile', href }, h('span', { text }), h('span', { class: 'pfeil', icon: 'pfeil' }));
   // Dunkles Design: noch ohne Funktion, der Schalter federt zurück
-  const schalter = h('button', { class: 'einst-schalter', type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-labelledby': 'einst-dunkel' }, h('span'));
+  const schalter = h('button', { class: 'einst-schalter', type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-labelledby': 'einst-dunkel' });
+  const z = ziehSchalter(schalter, { an: 'mond', aus: 'sonne', lies: () => false, umlegen() {} });
   schalter.addEventListener('click', () => {
-    schalter.classList.remove('wipp');
-    void schalter.offsetWidth;
-    schalter.classList.add('wipp');
+    z.feder.nach(1, { k: 420, z: 0.72, rest: 0.004 });
+    setTimeout(z.neu, 340);
   });
   const dunkel = h('div', { class: 'einst-zeile' }, h('span', { id: 'einst-dunkel', text: 'Dunkles Design' }), schalter);
   const info = gruppe('Info', zeile('Über die App', '#/einstellungen/ueber'), zeile('Impressum', '#/einstellungen/impressum'), zeile('Datenschutz', '#/einstellungen/datenschutz'));
@@ -1834,7 +1811,12 @@ function einstellungenBauen() {
     try { ich = JSON.parse(speicher.lies('ich') || 'null'); } catch { /* ohne Namen */ }
     const abmelden = h('button', { class: 'einst-abmelden', type: 'button', text: 'Abmelden', onclick: async () => {
       abmelden.disabled = true;
+      if (window.Verwaltung) await window.Verwaltung.abschliessen();
       try { await verwaltung('abmelden'); } catch { /* Sitzung schon beendet */ }
+      const ichWar = meinKonto();
+      if (ichWar) kontenMerken(ichWar.id);
+      // höchstens 2 s warten, damit Abmelden auch offline klappt
+      await Promise.race([pushTrennen().catch(() => {}), new Promise(ok => setTimeout(ok, 2000))]);
       speicher.weg('besitzer');
       speicher.weg('ich');
       location.reload();
@@ -1884,22 +1866,25 @@ function einstellungenBauen() {
   const los = h('button', { class: 'einst-anmelden', type: 'submit', text: 'Anmelden' });
   const form = h('form', { class: 'einst-form', onsubmit: async e => {
     e.preventDefault();
+    if (los.dataset.ring) return;
     meldung.textContent = '';
-    los.disabled = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // Tastatur weg, damit der Ring zu sehen ist
     try {
-      const r = await verwaltung('anmelden', { email: email.value, passwort: pw.value });
-      speicher.schreib('besitzer', r.besitzer);
-      if (r.ich) speicher.schreib('ich', JSON.stringify({ id: r.ich.id, nick: r.ich.nick, rolle: r.ich.rolle }));
+      // erst weiterleiten, wenn der Haken gezeichnet ist und kurz stand
+      await mitRing(los, async () => {
+        const r = await verwaltung('anmelden', { email: email.value, passwort: pw.value });
+        speicher.schreib('besitzer', r.besitzer);
+        if (r.ich) speicher.schreib('ich', JSON.stringify({ id: r.ich.id, nick: r.ich.nick, rolle: r.ich.rolle }));
+      }, { bleibt: true });
       location.hash = '#/einstellungen';
       location.reload();
     } catch (err) {
       meldung.textContent = err.message;
-      los.disabled = false;
       pw.select();
     }
   } },
     h('label', { for: 'einst-mail', text: 'E-Mail' }), email,
-    h('label', { for: 'einst-pw', text: 'Passwort' }), pw,
+    h('label', { for: 'einst-pw', text: 'Passwort' }), mitAuge(pw),
     meldung, los,
     h('button', { class: 'einst-vergessen', type: 'button', text: 'Passwort vergessen?', onclick: vergessen }),
     vergessenText);
@@ -1909,6 +1894,8 @@ function einstellungenBauen() {
 
 /* Plus in der Leiste: abgemeldet zur Anmeldung, angemeldet Auswahl zum Erstellen */
 function plusTippen() {
+  if (app.aktion) { aktionSchliessen(); return; }
+  leisteNachgeben();
   let ich = null;
   try { ich = JSON.parse(speicher.lies('ich') || 'null'); } catch { /* ohne */ }
   // der Admin liest nur: nichts anlegen
@@ -1920,26 +1907,69 @@ function plusTippen() {
   }
   aktionZeigen();
 }
+
+/* Die Leiste schwingt samt Mulde kurz nach unten */
+let leisteFeder = null;
+function leisteNachgeben(v = 300) {
+  const el = document.querySelector('.leiste');
+  leisteFeder = leisteFeder || feder(y => { el.style.translate = Math.abs(y) > 0.05 ? `0 ${y.toFixed(1)}px` : ''; });
+  leisteFeder.nach(0, { k: 330, z: 0.3, v });
+}
+
+/* Auswahl „Erstellen“: das Blatt kommt von unten, nimmt den orangen Knopf in seiner Mulde mit nach oben (Kamera wird Kreuz)
+   und setzt ihn beim Schließen wieder in der Leiste ab. Alles folgt einem einzigen Wert: wie weit das Blatt noch unten ist. */
 function aktionZeigen() {
-  aktionSchliessen();
+  if (app.aktion) return;
+  const plus = document.querySelector('.leiste .plus');
+  const r = plus.getBoundingClientRect(), gross = r.width / 52;
   const option = (icon, titel, unter, href) => h('a', { class: 'aktion-option', href },
     h('span', { class: 'aktion-icon', icon }), h('span', { class: 'aktion-text' }, h('span', { text: titel }), h('span', { class: 'unter', text: unter })), h('span', { class: 'pfeil', icon: 'pfeil' }));
-  const el = h('div', { class: 'aktion', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Erstellen' },
-    h('div', { class: 'aktion-blatt' },
-      h('div', { class: 'aktion-griff', 'aria-hidden': 'true' }),
-      h('h2', { text: 'Erstellen' }),
-      option('foto', 'Neues Album', 'Fotos hochladen, Ort und Datum', '#/einstellungen/album/neu'),
-      option('route', 'Neue Route', 'Stopps planen oder nachtragen', '#/einstellungen/reise/neu')));
-  el.addEventListener('click', e => { if (e.target === el) aktionSchliessen(); });
-  app.aktion = el;
+  const grund = h('div', { class: 'aktion-grund', onclick: () => aktionSchliessen() });
+  const blatt = h('div', { class: 'aktion-blatt' },
+    h('div', { class: 'aktion-griff', 'aria-hidden': 'true' }),
+    h('h2', { text: 'Erstellen' }),
+    option('foto', 'Neues Album', 'Fotos hochladen, Ort und Datum', '#/einstellungen/album/neu'),
+    option('route', 'Neue Route', 'Stopps planen oder nachtragen', '#/einstellungen/reise/neu'));
+  const knopf = h('button', { class: 'aktion-knopf', type: 'button', 'aria-label': 'Schließen', onclick: () => aktionSchliessen() });
+  knopf.append(plus.querySelector('svg').cloneNode(true));
+  knopf.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>');
+  const el = h('div', { class: 'aktion', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Erstellen' }, grund, blatt, knopf);
   document.body.append(el);
+  const w = blatt.offsetWidth, H = blatt.offsetHeight, mx = r.left + r.width / 2, x = mx - (innerWidth - w) / 2;
+  blatt.insertAdjacentHTML('afterbegin', `<svg class="aktion-form" width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" aria-hidden="true"><path d="M0 ${H + 160}V22A22 22 0 0 1 22 0H${x - 41}c7 0 9 3 11 7a31 31 0 0 0 60 0c2-4 4-7 11-7H${w - 22}A22 22 0 0 1 ${w} 22V${H + 160}Z"/></svg>`);
+  knopf.style.left = `${mx - 26}px`;
+  const [kamera, kreuz] = knopf.children;
+  const unten = r.top + r.height / 2, oben = innerHeight - H - 1;
+  const malen = y => {
+    const kante = innerHeight - H + y - 1;
+    // liegt die Leiste noch da, wartet der Knopf dort auf das Blatt; im Editor (ohne Leiste) geht er mit hinaus
+    const ky = document.documentElement.classList.contains('ohne-leiste') ? kante : Math.min(unten, kante);
+    const p = Math.max(0, Math.min(1, (unten - ky) / Math.max(1, unten - oben)));
+    blatt.style.transform = `translateY(${y.toFixed(1)}px)`;
+    knopf.style.transform = `translateY(${(ky - 26).toFixed(1)}px) scale(${gross + (1 - gross) * p})`;
+    grund.style.opacity = Math.max(0, Math.min(1, 1 - y / H));
+    kamera.style.opacity = Math.max(0, 1 - p * 2);
+    kamera.style.transform = `rotate(${p * 90}deg) scale(${1 - p * 0.4})`;
+    kreuz.style.opacity = Math.max(0, p * 2 - 1);
+    kreuz.style.transform = `rotate(${(p - 1) * 90}deg) scale(${0.6 + p * 0.4})`;
+  };
+  el.feder = blattFeder(blatt, { malen, zu: aktionSchliessen, griffe: [blatt, knopf] });
+  el.feder.unten();
+  plus.style.visibility = 'hidden';
+  app.aktion = el;
+  setTimeout(() => { if (app.aktion === el) { el.feder.auf(); staffeln(blatt.querySelectorAll('h2, .aktion-option'), { ab: 130, schritt: 60 }); } }, ruhig() ? 0 : 90);
+  knopf.focus({ preventScroll: true });
 }
-function aktionSchliessen() {
+function aktionSchliessen(v = 0) {
   if (!app.aktion) return;
   const alt = app.aktion;
   app.aktion = null;
   alt.classList.add('raus');
-  setTimeout(() => alt.remove(), ruhig() ? 0 : 300);
+  alt.feder.raus(Number(v) || 0, () => {
+    alt.remove();
+    document.querySelector('.leiste .plus').style.visibility = app.aktion ? 'hidden' : '';
+  });
+  setTimeout(() => { if (!app.aktion) leisteNachgeben(130); }, 190);
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') aktionSchliessen(); });
 
@@ -1976,6 +2006,10 @@ function reiseKarte(r, box, waehlen) {
   const kugel = svgEl('path', { class: 'reise-kugel', d: pfad({ type: 'Sphere' }) || '' });
   const route = svgEl('path', { class: `reise-route${r.geplant ? ' geplant' : ''}`, d: coords.length > 1 ? pfad({ type: 'LineString', coordinates: coords }) || '' : '' });
   svg.append(kugel, land, route);
+  // die Route zeichnet sich beim Öffnen von Stopp zu Stopp
+  const linie = () => { const teil = teilStrecke(coords, strich.x, GEO); return teil.length > 1 ? pfad({ type: 'LineString', coordinates: teil }) || '' : ''; };
+  const strich = feder(() => route.setAttribute('d', linie()), 1);
+  if (coords.length > 1 && !ruhig()) { strich.setze(0); setTimeout(() => strich.nach(1, { k: 16, z: 1, rest: 0.002 }), 260); }
   let gezogen = false;
   const marken = r.stopps.map((st, i) => {
     const g = svgEl('g', { class: `reise-marke${st.album ? ' voll' : ''}` });
@@ -1990,7 +2024,7 @@ function reiseKarte(r, box, waehlen) {
     dx = Math.max(-mx, Math.min(mx, dx)); dy = Math.max(-my, Math.min(my, dy));
     proj.scale(s0 * k).translate([w / 2 + (t0[0] - w / 2) * k + dx, hh / 2 + (t0[1] - hh / 2) * k + dy]);
     kugel.setAttribute('d', pfad({ type: 'Sphere' }) || '');
-    route.setAttribute('d', coords.length > 1 ? pfad({ type: 'LineString', coordinates: coords }) || '' : '');
+    route.setAttribute('d', linie());
     if (geoLand) land.setAttribute('d', pfad(geoLand) || '');
     r.stopps.forEach((st, i) => {
       const xy = proj([st.ort.lon, st.ort.lat]);
@@ -2074,7 +2108,7 @@ function reiseZeigen(nr) {
       inhalt = h('a', {
         class: 'reise-foto', href: `#/reise/${nr}/${ra.stoppStart[i] + 1}`, 'aria-label': `${st.ort.name}: ${anzahl(st.album.fotos.length, 'Foto', 'Fotos')} ansehen`,
         style: { width: `${Math.round(REISE_BILD * f.w / f.h)}px` },
-      }, h('img', { src: bildUrl(st.album, f, 800), alt: '', loading: i < 4 ? 'eager' : 'lazy', decoding: 'async', style: platzhalter(f) }));
+      }, h('img', { class: 'schimmert', src: bildUrl(st.album, f, 800), alt: '', loading: i < 4 ? 'eager' : 'lazy', decoding: 'async', style: platzhalter(f) }));
     } else {
       inhalt = h('div', { class: 'reise-text' },
         h('strong', { text: st.ort.name }),
@@ -2186,11 +2220,11 @@ function oeffentlicheAlben() {
 /* Teilen-Menü des Geräts (iOS, Android, Safari, Chrome …), sonst Link kopieren */
 async function teilen(titel, url) {
   if (navigator.share) {
-    try { await navigator.share({ title: titel, url }); return; }
-    catch (err) { if (err && err.name === 'AbortError') return; }
+    try { await navigator.share({ title: titel, url }); return true; }
+    catch (err) { if (err && err.name === 'AbortError') return false; }
   }
-  try { await navigator.clipboard.writeText(url); hinweisZeigen('Link kopiert.'); }
-  catch { window.prompt('Link kopieren:', url); }
+  try { await navigator.clipboard.writeText(url); hinweisZeigen('Link kopiert.'); return true; }
+  catch { window.prompt('Link kopieren:', url); return false; }
 }
 
 let hinweisZeit = 0;
@@ -2236,7 +2270,9 @@ class AlbumAnsicht {
     this.nrEl = h('span', { class: 'rolle' });
     this.nrEl2 = h('span', { class: 'rolle' });
     this.kontrast = h('span', { class: 'kontrast-icon', icon: 'kontrast' });
+    this.drehFeder = feder(w => { this.kontrast.style.transform = `rotate(${w.toFixed(1)}deg)`; });
     this.spur = h('div', { class: 'spur' });
+    this.lauf = feder(px => this.spurMalen(px));
     this.randL = h('span', { class: 'rand-links', 'aria-hidden': 'true' });
     this.randR = h('span', { class: 'rand-rechts', 'aria-hidden': 'true' });
     this.buehne = h('div', { class: 'buehne' }, this.spur, this.randL, this.randR,
@@ -2245,6 +2281,7 @@ class AlbumAnsicht {
       h('button', { class: 'unsichtbar', text: 'Nächstes Foto', onclick: () => this.gehe(1) }));
     this.striche = h('div', { class: 'striche', role: 'group', 'aria-label': `${a.fotos.length} Fotos` },
       ...a.fotos.map((f, k) => h('button', { class: 'strich', type: 'button', 'aria-label': `Foto ${k + 1} von ${a.fotos.length}`, onclick: () => this.springeZu(k) }, h('i'))));
+    this.strichListe = [...this.striche.children];
     this.exifMobil = h('dl', { class: 'exif zahl' });
     this.exifDesk = h('dl', { class: 'exif zahl' });
     this.titelMobil = h('span', { class: 'album-titel', text: a.titel });
@@ -2261,7 +2298,7 @@ class AlbumAnsicht {
       h('div', { class: 'album-oben' },
         h('a', { class: 'album-zurueck-oben', href: '#/', onclick: e => { e.preventDefault(); albumSchliessen(); } }, h('span', { icon: 'links' }), h('span', { text: 'Übersicht' })),
         h('div', { class: 'rechts' },
-          h('button', { class: 'icon-knopf info-knopf', 'aria-label': 'Albuminformationen', icon: 'info', onclick: () => this.infoUm(true) }),
+          h('button', { class: 'icon-knopf info-knopf', 'aria-label': 'Albuminformationen', icon: 'info', onclick: e => { linieZeichnen(e.currentTarget); this.infoUm(true); } }),
           h('button', { class: 'icon-knopf', 'aria-label': 'Hell oder dunkel', onclick: () => this.kontrastUm() }, this.kontrast),
           this.vorschau ? null : h('button', { class: 'icon-knopf teilen-knopf', 'aria-label': 'Foto teilen', icon: 'teilen', onclick: () => this.teilen() }))),
       h('div', { class: 'album-mitte' },
@@ -2285,14 +2322,23 @@ class AlbumAnsicht {
 
   kontrastUm() {
     this.dunkel = !this.dunkel;
-    this.drehung += 225;
-    this.kontrast.style.transform = `rotate(${this.drehung}deg)`;
+    this.drehung += 180;
+    this.drehFeder.nach(this.drehung, { k: 150, z: 0.36 }); // Halbkreis dreht über und pendelt aus
     this.el.classList.toggle('dunkel', this.dunkel);
     statusFarbe(this.dunkel);
     speicher.schreib('dunkel', this.dunkel ? '1' : '0');
   }
 
-  infoUm(an) { this.infoEl.hidden = !an; }
+  infoUm(an, v = 0) {
+    const el = this.infoEl;
+    if (an) {
+      this.infoBlatt = this.infoBlatt || blattFeder(el, { zu: tempo => this.infoUm(false, tempo) });
+      el.hidden = false;
+      this.infoBlatt.unten();
+      this.infoBlatt.auf();
+      staffeln([...el.children].filter(k => !k.classList.contains('blatt-zu') && k.tagName !== 'DL').concat([...this.exifMobil.children]), { ab: 90 });
+    } else if (this.infoBlatt && !el.hidden) this.infoBlatt.raus(v, () => { el.hidden = true; });
+  }
 
   /* Link auf das gezeigte Foto, immer über sein eigenes Album (in Routen ändert sich die Zählung) */
   async teilen() {
@@ -2308,7 +2354,7 @@ class AlbumAnsicht {
       if (!f) { hinweisZeigen('Das Album ist nicht online. Zum Teilen auf „Online“ stellen oder einen Link unter „Freigaben“ nutzen.', true); return; }
       suche = `?f=${f}`;
     }
-    teilen(album.titel, `${seitenAdresse()}${suche}${ziel}`);
+    if (await teilen(album.titel, `${seitenAdresse()}${suche}${ziel}`)) zumHaken(this.el.querySelector('.teilen-knopf'));
   }
 
   massFuer(foto) {
@@ -2322,9 +2368,10 @@ class AlbumAnsicht {
   dia(index) {
     if (this.diaCache.has(index)) return this.diaCache.get(index);
     const foto = this.a.fotos[index];
-    const img = h('img', { src: bildUrl(this.a, foto, 1600), srcset: srcset(this.a, foto), sizes: DESKTOP.matches ? '60vw' : '100vw', alt: `${this.a.titel}, Foto ${pad(index + 1, 3)}`, draggable: 'false', decoding: 'async', style: platzhalter(foto) });
-    const d = h('div', { class: 'dia' }, img);
-    d.img = img; d.foto = foto;
+    const img = h('img', { src: bildUrl(this.a, foto, 1600), srcset: srcset(this.a, foto), sizes: DESKTOP.matches ? '60vw' : '100vw', class: 'schimmert', alt: `${this.a.titel}, Foto ${pad(index + 1, 3)}`, draggable: 'false', decoding: 'async', style: platzhalter(foto) });
+    const rahmen = h('span', { class: 'rahmen' }, img);
+    const d = h('div', { class: 'dia' }, rahmen);
+    d.img = img; d.rahmen = rahmen; d.foto = foto;
     this.diaCache.set(index, d);
     return d;
   }
@@ -2332,19 +2379,47 @@ class AlbumAnsicht {
   breite() { return this.buehne.clientWidth || innerWidth; }
 
   /* Position der Spur in Pixeln setzen (ohne Animation) */
-  spurAuf(px) {
-    this.spur.style.transition = 'none';
-    this.spur.style.transform = `translateX(${px}px)`;
+  spurAuf(px) { this.lauf.setze(px); }
+
+  spurMalen(px) {
+    const b = this.breite();
+    this.spur.style.transform = px ? `translateX(${px.toFixed(1)}px)` : '';
+    if (ruhig()) return;
+    // Bildinhalt bewegt sich langsamer als sein Rahmen; in Ruhe zeigt der Rahmen immer das ganze Foto
+    for (const d of this.spur.children) {
+      const weg = Math.max(-1, Math.min(1, d.off + px / b));
+      if (this.zoom && this.zoom.img === d.img) continue;
+      d.img.style.transform = Math.abs(weg) < 0.002 ? '' : `translateX(${(-weg * 9).toFixed(2)}%) scale(${(1 + Math.abs(weg) * 0.18).toFixed(4)})`;
+    }
+    this.stricheMalen(this.i - px / b, px !== 0);
+  }
+
+  /* der breite Strich wandert mit dem Finger zum Nachbarn */
+  stricheMalen(ort, unterwegs) {
+    const l = this.strichListe;
+    if (!l) return;
+    this.striche.classList.toggle('folgt', unterwegs);
+    for (const k of this.strichAlt || []) if (l[k]) l[k].style.flexBasis = l[k].firstChild.style.cssText = '';
+    this.strichAlt = null;
+    if (!unterwegs) return;
+    const [schmal, breit] = DESKTOP.matches ? [16, 32] : [14, 28];
+    this.strichAlt = [Math.floor(ort) - 1, Math.floor(ort), Math.floor(ort) + 1, Math.floor(ort) + 2];
+    for (const k of this.strichAlt) {
+      if (!l[k]) continue;
+      const nah = Math.max(0, 1 - Math.abs(k - ort));
+      l[k].style.flexBasis = `${(schmal + (breit - schmal) * nah).toFixed(1)}px`;
+      l[k].firstChild.style.cssText = `height:${(1 + nah).toFixed(2)}px;background:var(--${nah > 0.5 ? 'fg' : 'strich'})`;
+    }
   }
 
   zeigen(richtung, startPx = 0) {
     const n = this.a.fotos.length;
-    this.spurAuf(startPx);
     const dias = [];
     for (const off of [-1, 0, 1]) {
       const j = this.i + off;
       if (j < 0 || j >= n) continue;
       const d = this.dia(j);
+      d.off = off;
       d.style.transform = `translateX(${off * 100}%)`;
       dias.push(d);
     }
@@ -2357,7 +2432,8 @@ class AlbumAnsicht {
     for (const el of [this.nrEl, this.nrEl2]) {
       el.replaceChildren(h('span', { class: richtung > 0 ? 'auf' : richtung < 0 ? 'ab' : '', text: nrText }));
     }
-    this.striche.querySelectorAll('.strich').forEach((b, k) => { b.classList.toggle('an', k === this.i); if (k === this.i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    this.strichListe.forEach((b, k) => { b.classList.toggle('an', k === this.i); if (k === this.i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    this.spurAuf(startPx);
     this.exifFuellen();
     if (!this.vorschau) history.replaceState(null, '', `#/${this.a.pfad || `album/${this.a.nr}`}/${this.i + 1}`);
     for (const j of [this.i + 2, this.i - 2]) if (j >= 0 && j < n) { const im = new Image(); im.src = bildUrl(this.a, this.a.fotos[j], 1600); }
@@ -2366,8 +2442,8 @@ class AlbumAnsicht {
   layout() {
     for (const d of this.spur.children) {
       const m = this.massFuer(d.foto);
-      d.img.style.width = `${m.w}px`;
-      d.img.style.height = `${m.h}px`;
+      d.rahmen.style.width = d.img.style.width = `${m.w}px`;
+      d.rahmen.style.height = d.img.style.height = `${m.h}px`;
     }
     const m = this.massFuer(this.a.fotos[this.i]);
     for (const r of [this.randL, this.randR]) r.style.height = `${m.h}px`;
@@ -2393,46 +2469,40 @@ class AlbumAnsicht {
      So kann ohne Warten weiter gewischt oder getippt werden. */
   abschliessen() {
     if (!this.wechsel) return null;
-    const { timer, j, r } = this.wechsel;
-    clearTimeout(timer);
+    const { j, r } = this.wechsel;
     this.wechsel = null;
-    let x = 0;
-    try { x = new DOMMatrixReadOnly(getComputedStyle(this.spur).transform).m41; } catch { /* egal */ }
+    const x = this.lauf.halt();
     this.i = j;
     const neu = x + r * this.breite();
     this.zeigen(r, neu);
     return neu;
   }
 
-  /* Wechsel zum Nachbarfoto animieren, ausgehend von der aktuellen Spurposition */
-  wechseln(r, dauer) {
+  /* Wechsel zum Nachbarfoto, ausgehend von der aktuellen Lage und dem Tempo des Fingers */
+  wechseln(r, v = 0) {
     const j = this.i + r;
-    this.spur.style.transition = `transform ${dauer}ms cubic-bezier(.2,.8,.2,1)`;
-    this.spur.style.transform = `translateX(${-r * this.breite()}px)`;
-    this.wechsel = { j, r, timer: setTimeout(() => {
+    this.wechsel = { j, r };
+    this.lauf.nach(-r * this.breite(), { k: 460, z: 1, v, rest: 1, fertig: () => {
       this.wechsel = null;
       this.i = j;
       this.zeigen(r, 0);
-    }, dauer) };
+    } });
   }
 
   gehe(r) {
     const basis = this.abschliessen();
     const j = this.i + r;
     if (j < 0 || j >= this.a.fotos.length) {
-      if (basis) { this.spur.style.transition = 'transform 300ms cubic-bezier(.2,.8,.2,1)'; this.spur.style.transform = 'translateX(0)'; }
+      if (basis) this.lauf.nach(0, { k: 460, z: 1 });
       else this.federn(r);
       return;
     }
     if (basis !== null) this.spurAuf(basis);
-    this.wechseln(r, ruhig() ? 1 : 300);
+    this.wechseln(r);
   }
 
-  federn(r) {
-    if (!this.aktuell || ruhig()) return;
-    this.aktuell.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-r * 9}%)` }, { transform: 'translateX(0)' }],
-      { duration: 520, easing: 'cubic-bezier(.3,1.6,.5,1)' });
-  }
+  /* am ersten oder letzten Foto: kurz nachgeben */
+  federn(r) { this.lauf.nach(0, { k: 260, z: 0.55, v: -r * 1300 }); }
 
   /* Zwei-Finger-Zoom wie bei Instagram: zoomt und verschiebt, solange mindestens ein Finger liegt.
      Erst wenn alle Finger losgelassen sind, springt das Bild zurück. */
@@ -2506,7 +2576,7 @@ class AlbumAnsicht {
       if (this.zoom) { this.zoomBasis(zeiger); return; }
       if (zeiger.size === 2) {
         // zweiter Finger: Wischen abbrechen, Zoom beginnen
-        if (s && s.zieht) { this.spur.style.transition = 'transform 200ms ease'; this.spur.style.transform = 'translateX(0)'; }
+        if (s && s.zieht) this.spurAuf(0);
         s = null;
         this.zoomStart(zeiger);
         return;
@@ -2514,7 +2584,7 @@ class AlbumAnsicht {
       if (zeiger.size > 2 || this.zoom) return;
       // laufenden Wechsel sofort übernehmen: das Bild bleibt unter dem Finger
       const basis = this.abschliessen();
-      s = { x: e.clientX, y: e.clientY, id: e.pointerId, zieht: false, t: performance.now(), basis: basis || 0, unterbrochen: basis !== null };
+      s = { x: e.clientX, y: e.clientY, id: e.pointerId, zieht: false, t: performance.now(), m: tempoMesser(), basis: basis || 0, unterbrochen: basis !== null };
       if (basis !== null) this.spurAuf(basis);
     });
     b.addEventListener('pointermove', e => {
@@ -2537,8 +2607,9 @@ class AlbumAnsicht {
         try { b.setPointerCapture(e.pointerId); } catch { /* egal */ }
       }
       const x = s.basis + dx;
+      s.m.neu(e.clientX);
       const amRand = (x > 0 && this.i === 0) || (x < 0 && this.i === this.a.fotos.length - 1);
-      this.spurAuf(amRand ? x * 0.3 : x);
+      this.spurAuf(amRand ? gummi(x, this.breite() * 0.45) : x);
     });
     const ende = e => {
       zeiger.delete(e.pointerId);
@@ -2559,24 +2630,17 @@ class AlbumAnsicht {
           const r = b.getBoundingClientRect();
           this.gehe(e.clientX < r.left + r.width / 2 ? -1 : 1);
         }
-        else if (war.unterbrochen) {
-          this.spur.style.transition = 'transform 220ms cubic-bezier(.2,.8,.2,1)';
-          this.spur.style.transform = 'translateX(0)';
-        }
+        else if (war.unterbrochen) this.lauf.nach(0, { k: 460, z: 1 });
         return;
       }
       const breite = this.breite();
-      const tempo = dx / Math.max(1, performance.now() - war.t);
+      const tempo = war.m.wert() / 1000;
       const r = (Math.abs(tempo) > 0.35 ? -Math.sign(tempo) : -Math.sign(x)) || 1;
       const j = this.i + r;
       const weit = Math.abs(x) > breite * 0.15 || Math.abs(tempo) > 0.35;
       if (weit && j >= 0 && j < this.a.fotos.length && Math.sign(x) !== r) {
-        const rest = Math.abs(-r * breite - x) / breite;
-        this.wechseln(r, ruhig() ? 1 : Math.round(140 + 180 * rest));
-      } else {
-        this.spur.style.transition = 'transform 420ms cubic-bezier(.3,1.5,.5,1)';
-        this.spur.style.transform = 'translateX(0)';
-      }
+        this.wechseln(r, Math.max(-3500, Math.min(3500, tempo * 1000)));
+      } else this.lauf.nach(0, { k: 300, z: 0.7, v: Math.max(-900, Math.min(900, tempo * 1000)) });
     };
     b.addEventListener('pointerup', ende);
     b.addEventListener('pointercancel', ende);
@@ -2646,6 +2710,8 @@ class AlbumAnsicht {
   }
 
   entfernen() {
+    this.lauf.halt();
+    this.drehFeder.halt();
     clearTimeout(this.autoWarten);
     clearInterval(this.autoTakt);
     document.removeEventListener('keydown', this.autoNeu);
@@ -2671,25 +2737,44 @@ async function tokenApi(aktion, daten) {
   return j;
 }
 
-/* Angemeldet: vom Server (gilt auf allen Geräten). Sonst: auf diesem Gerät seit dem ersten Besuch. */
+/* Angemeldet: immer vom Server (gilt auf allen Geräten). Sonst: auf diesem Gerät seit dem ersten Besuch, ohne Zahl am Symbol. */
 async function ungesehenLaden() {
   if (app.besitzer) {
+    const ich = meinKonto();
+    if (ich) kontenMerken(ich.id);
     try {
-      const r = await tokenApi('ungesehen');
+      let r = await tokenApi('ungesehen');
+      // einmal je Konto: auf diesem Gerät schon geöffnete Alben nachmelden (der Abgleich fiel zeitweise aus)
+      const abgleich = `gesehenAbgleich-${ich ? ich.id : ''}`;
+      if (!speicher.lies(abgleich)) {
+        const schon = lokalGesehen().filter(nr => r.alben.includes(nr));
+        if (schon.length) r = { ...r, alben: (await tokenApi('gesehen', { alben: schon })).alben };
+        speicher.schreib(abgleich, '1');
+      }
       app.ungesehen = new Set(r.alben);
       app.badgeAn = !!(r.einstellungen && r.einstellungen.badge);
       neuMarkieren();
-      return;
-    } catch { /* wie ohne Konto */ }
+    } catch { /* offline o. Ä.: Stand behalten statt zu raten */ }
+    return;
   }
   let erst = speicher.lies('erstbesuch');
   if (!erst) { erst = new Date().toISOString(); speicher.schreib('erstbesuch', erst); }
-  let ges = [];
-  try { ges = JSON.parse(speicher.lies('gesehen') || '[]'); } catch { /* leer */ }
-  const gesehen = new Set(ges), ab = Date.parse(erst), ich = meinKonto();
-  app.ungesehen = new Set((DATEN.alben || []).filter(a => a.seit && Date.parse(a.seit) > ab && !gesehen.has(a.nr) && (!ich || a.von !== ich.id)).map(a => a.nr));
-  app.badgeAn = true;
+  const gesehen = new Set(lokalGesehen()), ab = Date.parse(erst), eigene = new Set(kontenMerken());
+  app.ungesehen = new Set((DATEN.alben || []).filter(a => a.seit && Date.parse(a.seit) > ab && !gesehen.has(a.nr) && !eigene.has(a.von)).map(a => a.nr));
+  app.badgeAn = false;
   neuMarkieren();
+}
+
+function lokalGesehen() {
+  try { return JSON.parse(speicher.lies('gesehen') || '[]'); } catch { return []; }
+}
+
+/* Konten, die auf diesem Gerät angemeldet waren: ihre Alben sind auch nach dem Abmelden nicht „neu“ */
+function kontenMerken(id) {
+  let liste = [];
+  try { liste = JSON.parse(speicher.lies('geraeteKonten') || '[]'); } catch { /* leer */ }
+  if (id && !liste.includes(id)) { liste.push(id); speicher.schreib('geraeteKonten', JSON.stringify(liste)); }
+  return liste;
 }
 
 /* Orange Punkte: Globus-Namen, Zeitstrahl, Kacheln, Ortsliste */
@@ -2715,9 +2800,7 @@ function albenGesehen(nrs) {
   if (!nrs.length) return;
   for (const n of nrs) app.ungesehen.delete(n);
   neuMarkieren();
-  let ges = [];
-  try { ges = JSON.parse(speicher.lies('gesehen') || '[]'); } catch { /* leer */ }
-  speicher.schreib('gesehen', JSON.stringify([...new Set([...ges, ...nrs])].slice(-1000)));
+  speicher.schreib('gesehen', JSON.stringify([...new Set([...lokalGesehen(), ...nrs])].slice(-1000)));
   if (app.besitzer) tokenApi('gesehen', { alben: nrs }).catch(() => {});
 }
 
@@ -2746,6 +2829,28 @@ async function pushAktivieren() {
   let abo = await reg.pushManager.getSubscription();
   if (!abo) abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64Bytes(k.schluessel) });
   await tokenApi('push_anmelden', { abo: abo.toJSON() });
+  speicher.schreib('pushKonto', pushKennung(abo));
+}
+
+const pushKennung = abo => `${(meinKonto() || {}).id || ''}|${abo.endpoint}`;
+
+/* Mitteilungen gehören zum angemeldeten Konto: nach einem Kontowechsel (oder fehlgeschlagener Anmeldung) neu zuordnen */
+async function pushZuordnen() {
+  if (!app.besitzer || !('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const abo = reg && reg.pushManager && await reg.pushManager.getSubscription();
+  if (!abo || speicher.lies('pushKonto') === pushKennung(abo)) return;
+  await tokenApi('push_anmelden', { abo: abo.toJSON() });
+  speicher.schreib('pushKonto', pushKennung(abo));
+}
+
+/* Beim Abmelden: dieses Gerät bekommt keine Mitteilungen des Kontos mehr */
+async function pushTrennen() {
+  speicher.weg('pushKonto');
+  if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const abo = reg && reg.pushManager && await reg.pushManager.getSubscription();
+  if (abo) await tokenApi('push_abmelden', { endpoint: abo.endpoint });
 }
 
 async function pushAbschalten() {
@@ -2753,6 +2858,7 @@ async function pushAbschalten() {
   const abo = reg && await reg.pushManager.getSubscription();
   if (!abo) return;
   await tokenApi('push_abmelden', { endpoint: abo.endpoint }).catch(() => {});
+  speicher.weg('pushKonto');
   await abo.unsubscribe();
 }
 
@@ -2951,47 +3057,97 @@ function unterseiteZeigen(key, nrText) {
     verwaltungLaden().then(V => V.zeigen(alt.inhalt, { seite: def.vw, nr }));
     return;
   }
+  const fuellen = (el, inhalt, wieder) => {
+    if (def.bauen) { if (!wieder) inhalt.append(def.bauen()); }
+    else if (def.text) inhalt.replaceChildren(textInhalt(key));
+    else {
+      if (!wieder) inhalt.append(h('p', { class: 'unterseite-laedt', text: 'Lädt …' }));
+      else inhalt.behalten = inhalt.parentNode.scrollTop; // Liste bleibt an ihrer Stelle stehen
+      verwaltungLaden().then(V => { if (app.unterseite === el) V.zeigen(inhalt, { seite: def.vw, nr }); })
+        .catch(err => { inhalt.replaceChildren(h('p', { class: 'unterseite-laedt', text: err.message })); });
+    }
+  };
+  // zurück zur Seite, die noch darunter liegt
+  if (alt && alt.darunter && alt.darunter.kennung === kennung) {
+    const el = alt.darunter;
+    alt.darunter = null;
+    el.hash = location.hash;
+    app.unterseite = el;
+    seiteHinaus(alt, [el]);
+    requestAnimationFrame(verlaufPruefen);
+    fuellen(el, el.inhalt, true);
+    return;
+  }
   const zurueckZu = def.eltern ? `#/einstellungen/${def.eltern}` : '#/einstellungen';
   const inhalt = h('div', { class: def.vw ? 'unterseite-inhalt vw' : 'unterseite-inhalt' });
   const el = h('section', { class: `unterseite${def.voll ? ' voll' : ''}` },
     h('div', { class: 'unterseite-kopf' },
-      h('button', { class: 'icon-knopf', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = zurueckZu; } }),
+      h('button', { class: 'icon-knopf seite-zurueck', type: 'button', 'aria-label': 'Zurück', icon: 'links', onclick: () => { location.hash = zurueckZu; } }),
       def.text && app.besitzer && (meinKonto() || {}).rolle === 'admin' ? h('a', { class: 'unterseite-bearbeiten', href: `#/einstellungen/${key}-bearbeiten`, text: 'Bearbeiten' }) : null),
     h('div', { class: 'unterseite-scroll' }, inhalt));
-  Object.assign(el, { kennung, key, tiefe: def.tiefe, inhalt, hash: location.hash, editor: !!def.voll });
+  Object.assign(el, { kennung, key, tiefe: def.tiefe, inhalt, hash: location.hash, editor: !!def.voll, darunter: null });
+  seiteEinrichten(el);
   zurueckWischen(el, () => { location.hash = zurueckZu; });
   if (!alt || def.tiefe > alt.tiefe) {
-    // tiefer: neue Seite schiebt sich von rechts über die bisherige
-    el.classList.add('rein');
-    document.body.append(el);
-    if (alt) setTimeout(() => alt.remove(), ruhig() ? 0 : 420);
+    // tiefer: neue Seite schiebt sich von rechts über die bisherige; diese bleibt darunter liegen
+    if (alt) { seiteRuhig(alt); el.darunter = alt; }
+    document.body.append(el.schleier, el);
+    el.unten = alt ? [alt] : seitenGrund();
+    el.lage.setze(innerWidth);
+    el.lage.nach(0, { k: 210, z: 1, rest: 1, fertig: () => seiteRuhig(el) });
   } else {
     // zurück: die bisherige Seite schiebt sich nach rechts hinaus, darunter liegt schon die neue
-    alt.before(el);
-    alt.classList.add('raus');
-    setTimeout(() => alt.remove(), ruhig() ? 0 : 360);
+    if (alt.darunter) seiteWeg(alt.darunter);
+    alt.schleier.before(el.schleier, el);
+    seiteHinaus(alt, [el]);
   }
   app.unterseite = el;
   requestAnimationFrame(verlaufPruefen);
-  if (def.bauen) inhalt.append(def.bauen());
-  else if (def.text) inhalt.append(textInhalt(key));
-  else {
-    inhalt.append(h('p', { class: 'unterseite-laedt', text: 'Lädt …' }));
-    verwaltungLaden().then(V => { if (app.unterseite === el) V.zeigen(inhalt, { seite: def.vw, nr }); })
-      .catch(err => { inhalt.replaceChildren(h('p', { class: 'unterseite-laedt', text: err.message })); });
-  }
+  fuellen(el, inhalt, false);
+}
+
+/* Lage einer Unterseite: x = wie weit sie nach rechts verschoben ist. Was darunter liegt, weicht mit und wird leicht dunkler. */
+const seitenGrund = () => [document.querySelector('.ansicht[data-ansicht="einst"]')].filter(Boolean);
+function seiteEinrichten(el) {
+  el.schleier = h('div', { class: 'seiten-schleier', 'aria-hidden': 'true' });
+  el.unten = [];
+  el.lage = feder(x => {
+    const w = innerWidth, p = Math.max(0, Math.min(1, x / w));
+    el.style.transform = x > 0.3 ? `translateX(${x.toFixed(1)}px)` : '';
+    el.schleier.style.opacity = (0.12 * (1 - p)).toFixed(3);
+    for (const u of el.unten) { u.style.visibility = ''; u.style.translate = p < 1 ? `${(-(1 - p) * 0.26 * w).toFixed(1)}px 0` : ''; }
+  });
+}
+/* angekommen: das Verdeckte ruht (und behält unsichtbar seine Scrollstelle) */
+function seiteRuhig(el) {
+  el.lage.setze(0);
+  el.schleier.style.opacity = 0;
+  for (const u of el.unten) { u.style.translate = ''; if (u.classList.contains('unterseite')) u.style.visibility = 'hidden'; }
+}
+function seiteWeg(el) {
+  if (el.darunter) seiteWeg(el.darunter);
+  el.lage.halt();
+  for (const u of el.unten) u.style.translate = u.style.visibility = '';
+  el.schleier.remove();
+  el.remove();
+}
+function seiteHinaus(alt, unten) {
+  alt.classList.add('raus');
+  for (const u of alt.unten) if (!unten.includes(u)) u.style.translate = '';
+  alt.unten = unten;
+  alt.lage.nach(innerWidth, { k: 230, z: 1, rest: 3, v: Math.max(0, alt.lage.v, alt.tempo || 0), fertig: () => seiteWeg(alt) });
 }
 
 /* Von links nach rechts wischen: zurück (wie der Zurück-Pfeil). Die Seite folgt dem Finger;
    weit genug oder schnell genug gewischt, schiebt sie sich hinaus, sonst federt sie zurück. */
 function zurueckWischen(el, zurueck) {
-  let start = null, dx = 0, aktiv = false;
-  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable], .wisch.offen, .stopps.sortieren');
+  let start = null, aktiv = false, t0 = null;
+  const ausnahme = t => t instanceof Element && t.closest('input, textarea, select, .karte, .raster, .reise-karte, [contenteditable], .zs, .haltbar, .wisch.offen, .stopps.sortieren');
   el.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || ausnahme(e.target)) { start = null; return; }
+    if (e.touches.length !== 1 || ausnahme(e.target) || el.classList.contains('raus')) { start = null; return; }
     const t = e.touches[0];
-    start = { x: t.clientX, y: t.clientY, zeit: performance.now() };
-    dx = 0; aktiv = false;
+    start = { x: t.clientX, y: t.clientY, basis: 0 };
+    t0 = tempoMesser(); aktiv = false;
   }, { passive: true });
   el.addEventListener('touchmove', e => {
     if (!start) return;
@@ -3001,29 +3157,23 @@ function zurueckWischen(el, zurueck) {
       if (Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) { start = null; return; } // senkrecht: normal scrollen
       if (x < 12 || Math.abs(x) < Math.abs(y) * 1.5) return;
       aktiv = true;
-      el.style.transition = 'none';
+      start.basis = el.lage.halt();
     }
-    dx = Math.max(0, x);
-    el.style.transform = `translateX(${dx}px)`;
+    t0.neu(t.clientX);
+    el.lage.setze(Math.max(0, start.basis + x));
     if (e.cancelable) e.preventDefault();
   }, { passive: false });
-  const ende = () => {
+  const ende = e => {
     if (!start || !aktiv) { start = null; return; }
-    const tempo = dx / Math.max(1, performance.now() - start.zeit);
+    const v = t0.wert(), x = el.lage.x;
     start = null; aktiv = false;
-    if (dx > el.clientWidth * 0.33 || (tempo > 0.5 && dx > 40)) {
-      // ab der aktuellen Position hinausschieben
-      el.style.setProperty('--ab', `${dx}px`);
-      el.style.transform = '';
-      el.style.transition = '';
-      zurueck();
-      // vom Verlassen-Schutz abgelehnt: zurückfedern
-      setTimeout(() => { if (app.unterseite === el) el.style.removeProperty('--ab'); }, 50);
-    } else {
-      el.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)';
-      el.style.transform = '';
-      setTimeout(() => { el.style.transition = ''; }, 320);
-    }
+    const bleiben = () => el.lage.nach(0, { k: 260, z: 0.9, v: Math.min(0, v), rest: 1, fertig: () => seiteRuhig(el) });
+    // nicht weit genug gezogen und nicht geschnipst: abgebrochen, die Seite gleitet zurück
+    if (e.type !== 'touchend' || v < -200 || (x < el.clientWidth * 0.36 && !(v > 500 && x > 30))) { bleiben(); return; }
+    el.tempo = Math.min(4000, v);
+    zurueck();
+    // vom Verlassen-Schutz abgelehnt: ebenso zurück
+    setTimeout(() => { if (app.unterseite === el && !el.classList.contains('raus')) bleiben(); }, 60);
   };
   el.addEventListener('touchend', ende);
   el.addEventListener('touchcancel', ende);
@@ -3034,8 +3184,8 @@ function unterseiteSchliessen() {
   if (!app.unterseite) return;
   const alt = app.unterseite;
   app.unterseite = null;
-  alt.classList.add('raus');
-  setTimeout(() => alt.remove(), ruhig() ? 0 : 360);
+  if (alt.darunter) { seiteWeg(alt.darunter); alt.darunter = null; }
+  seiteHinaus(alt, seitenGrund());
   requestAnimationFrame(verlaufPruefen);
 }
 
@@ -3121,6 +3271,15 @@ function tastaturAufraeumen() {
   }, 80));
 }
 
+/* Zurück-Pfeile zeigen beim Tippen ihre Richtung; geladene Fotos hören auf zu schimmern */
+function kleineAntworten() {
+  document.addEventListener('click', e => {
+    const k = e.target instanceof Element && e.target.closest('.seite-zurueck, .zurueck-pfeil, .globus-zurueck, .album-zurueck-oben, .reise-kopf .icon-knopf');
+    if (k) pfeilZieht(k);
+  }, true);
+  for (const t of ['load', 'error']) document.addEventListener(t, e => { if (e.target instanceof HTMLImageElement) e.target.classList.remove('schimmert'); }, true);
+}
+
 function gestenSperren() {
   // Seitenzoom verhindern (iOS-Gesten, zwei Finger, Strg+Mausrad, Strg+Plus/Minus)
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
@@ -3148,6 +3307,7 @@ async function start() {
   geschenkZeigen(); // WEIHNACHTEN 2026 · vorübergehend
   hochformatSperren();
   gestenSperren();
+  kleineAntworten();
   tastaturAufraeumen();
   // Kurzlink example.de/<schlüssel> (Einladung, „Passwort vergessen“): auf die passende Seite umleiten
   const kurz = location.pathname.match(/\/([A-Za-z0-9_-]{24,64})$/);
@@ -3201,8 +3361,10 @@ async function start() {
   await route();
   ungesehenLaden();
   // Mitteilungen: Service Worker aktuell halten; fällige Benachrichtigungen anstoßen
-  if ('serviceWorker' in navigator && app.besitzer) navigator.serviceWorker.register('sw.js').catch(() => {});
-  setTimeout(() => { fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); }, 2500);
+  if ('serviceWorker' in navigator && app.besitzer) navigator.serviceWorker.register('sw.js').then(pushZuordnen).catch(() => {});
+  const puls = () => { if (!document.hidden) fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); };
+  setTimeout(puls, 2500);
+  setInterval(puls, 180000); // solange die Seite offen ist, gehen fällige Mitteilungen auch später noch raus
 }
 
 start();

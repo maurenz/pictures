@@ -85,8 +85,9 @@
 /* Status */
 .vw .segment-feld { border: 0; margin: 0; padding: 0; min-width: 0; }
 .vw .segment-feld legend { padding: 0; margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.vw .segment { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.vw .segment label { position: relative; min-height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--schwarz); font-size: 15px; cursor: pointer; transition: background .25s ease, color .25s ease; }
+.vw .segment { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.vw .segment label { position: relative; min-height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--schwarz); font-size: 15px; cursor: pointer; z-index: 1; transition: color .22s ease; }
+.vw .segment-flaeche { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--schwarz); }
 .vw .segment label:first-of-type { border-radius: 999px 0 0 999px; }
 .vw .segment label:last-of-type { border-radius: 0 999px 999px 0; }
 .vw .segment label + label { border-left: 0; }
@@ -109,13 +110,16 @@
 .vw .f-album .f-datum { display: block; font-size: 11px; color: var(--grau); }
 .vw .f-tabelle input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--schwarz); cursor: pointer; }
 .vw .f-kopieren { min-width: 92px; min-height: 36px; padding: 0 14px; border: 1px solid var(--schwarz); border-radius: 999px; background: #fff; color: var(--schwarz); font: inherit; font-size: 13px; cursor: pointer; transition: background .2s ease, border-color .2s ease, color .2s ease; }
+/* Knopf antwortet selbst */
+@keyframes vw-antwort { 0% { transform: scale(.92); } 45% { transform: scale(1.05); } 100% { transform: none; } }
+.vw .f-kopieren.kopiert { animation: vw-antwort .36s ease-out; }
 .vw .f-kopieren.kopiert { background: var(--orange); border-color: var(--orange); color: var(--schwarz); }
 .vw .f-tabelle .aus { opacity: .4; }
 .vw .f-tabelle .f-zeile-aktiv .aus, .vw .f-tabelle thead .aus { opacity: 1; }
 .vw .f-aktionen { display: inline-flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .vw .f-neu { min-width: 0 !important; padding-right: var(--rand) !important; }
 .vw .status.offen { color: var(--orange); }
-.vw .segment label.an { background: var(--schwarz); color: #fff; }
+.vw .segment label.an { color: #fff; }
 .vw .segment input { position: absolute; opacity: 0; pointer-events: none; }
 
 /* Fotos */
@@ -125,26 +129,58 @@
 @media (min-width: 600px) { .vw .raster { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .vw .kachel { position: relative; aspect-ratio: 2 / 3; background: #eee; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .vw .kachel img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-.vw .kachel.zieht { opacity: .45; outline: 2px solid var(--schwarz); }
+.vw .kachel.zieht, .vw .kachel.landet { z-index: 5; }
+.vw .kachel.zieht { box-shadow: 0 12px 28px rgba(0, 0, 0, .28); }
+.vw .kachel { transition: box-shadow .2s ease; }
 .vw .k-nr { position: absolute; left: 6px; bottom: 5px; font-size: 10px; color: #fff; background: rgba(17, 17, 17, .55); padding: 1px 4px; border-radius: 3px; }
 .vw .k-stern { position: absolute; top: 2px; left: 2px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
 .vw .k-stern svg { fill: rgba(255, 255, 255, .25); stroke: #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .5)); }
 .vw .k-stern.an svg { fill: var(--schwarz); stroke: #fff; }
 .vw .k-griff { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 6px; background: rgba(17, 17, 17, .6); color: #fff; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
-.vw .k-loeschen { position: absolute; right: 4px; bottom: 4px; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 6px; background: rgba(17, 17, 17, .6); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; }
-.vw .k-loeschen.bereit { background: var(--rot); }
+.vw .k-loeschen { position: absolute; right: 4px; bottom: 4px; width: 32px; height: 32px; border-radius: 50%; background: rgba(17, 17, 17, .6); color: #fff; display: flex; align-items: center; justify-content: center; }
+/* Symbolknopf zum Halten: Kreis füllt sich */
+.vw .h-kreis { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); fill: none; stroke: var(--orange); stroke-width: 5; transform: rotate(-90deg); opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+.vw .h-kreis circle { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.vw .haelt > .h-kreis { opacity: 1; }
+.vw .haltbar > svg:not(.h-kreis) { transition: scale .3s ease; }
+.vw .haelt > svg:not(.h-kreis) { scale: .8; }
+.vw .mini.gefahr { position: relative; }
+.vw .mini.gefahr .h-kreis { inset: 2px 0; width: 100%; height: calc(100% - 4px); stroke-width: 3; }
 .vw .kachel.upload { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: #fff; border: 1px dashed var(--grau); text-align: center; font-size: 13px; cursor: pointer; padding: 8px; }
 .vw .kachel.upload:hover { border-color: var(--schwarz); }
 .vw .kachel.upload .plus { font-size: 30px; font-weight: 200; line-height: 1; }
-.vw .kachel.laedt { display: flex; flex-direction: column; justify-content: flex-end; background: #f3f3f3; }
+.vw .kachel.laedt { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f1f1f1; }
+.vw .kachel.laedt:not(.fehler)::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, .8) 50%, rgba(255, 255, 255, 0) 70%); animation: vw-schimmer 1.5s linear infinite; }
+@keyframes vw-schimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.vw .f-ring { position: relative; width: 44px; height: 44px; }
+.vw .f-ring svg { display: block; width: 44px; height: 44px; }
+.vw .f-ring .r-bogen { stroke: var(--schwarz); stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .2s linear, opacity .2s ease; }
+.vw .f-ring[data-stand="fertig"] .r-bogen { opacity: 0; }
+.vw .f-ring[data-stand="fehler"] { display: none; }
 .vw .kachel.laedt.fehler { background: #fbeaea; }
-.vw .k-status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: #4d4d4d; }
+.vw .k-status { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: #4d4d4d; }
 .vw .kachel.laedt .link { position: relative; z-index: 1; align-self: center; font-size: 12px; }
-.vw .balken { height: 3px; background: #e0e0e0; }
-.vw .balken i { display: block; width: 0; height: 3px; background: var(--schwarz); transition: width .2s linear; }
 
 /* Leiste */
 .vw .vw-leiste { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px var(--rand) calc(20px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--linie); }
+.vw .vw-leiste.mit-ring { flex-direction: row; align-items: center; gap: 12px; }
+.vw .vw-leiste.mit-ring .knopf { flex: 1; min-width: 0; }
+/* Speicherstatus: nur Linien, unauffällig */
+.vw .speicher-ring { flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.vw .speicher-ring svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.vw .speicher-ring .r-grund { stroke: #dcdcdc; transition: stroke .3s ease; }
+.vw .speicher-ring .r-bogen { stroke: #737373; stroke-dasharray: 26 74; opacity: 0; transform-origin: 50% 50%; transition: opacity .25s ease; }
+.vw .speicher-ring .r-haken { stroke: #b4b4b4; stroke-dasharray: 100; stroke-dashoffset: 0; }
+.vw .speicher-ring .r-fehler { stroke: var(--rot); stroke-width: 1.8; opacity: 0; }
+.vw .speicher-ring[data-stand="laeuft"] .r-bogen { opacity: 1; animation: ring-kreis 1.1s linear infinite; }
+.vw .speicher-ring:not([data-stand="ruht"], [data-stand="fertig"]) .r-haken { opacity: 0; }
+.vw .speicher-ring[data-stand="fertig"] .r-grund { stroke: #2e8b57; }
+.vw .speicher-ring[data-stand="fertig"] .r-haken { stroke: #2e8b57; animation: ring-haken .45s cubic-bezier(.3, .7, .3, 1) .1s backwards; }
+.vw .speicher-ring[data-stand="fehler"] .r-grund, .vw .speicher-ring[data-stand="fehlt"] .r-grund { stroke: var(--rot); }
+.vw .speicher-ring[data-stand="fehler"] .r-fehler, .vw .speicher-ring[data-stand="fehlt"] .r-fehler { opacity: 1; }
+@keyframes ring-kreis { to { transform: rotate(360deg); } }
+@keyframes ring-haken { from { stroke-dashoffset: 100; } }
+@media (prefers-reduced-motion: reduce) { .vw .speicher-ring[data-stand="laeuft"] .r-bogen { animation-duration: 3s; } .vw .speicher-ring[data-stand="fertig"] .r-haken { animation: none; } }
 .vw .knopf.hell { background: #fff; color: var(--schwarz); border: 1px solid var(--schwarz); }
 .vw .knopf.hell:hover { background: #f3f3f3; }
 .vw .knopf:disabled { opacity: .35; cursor: default; }
@@ -153,7 +189,7 @@
 .vw .kachel.laedt.fehler .k-status { align-items: flex-start; padding-top: 14px; color: var(--rot); }
 
 /* Meldung */
-.meldung { position: fixed; left: 50%; bottom: 96px; z-index: 60; max-width: min(92vw, 520px); padding: 12px 18px; font-family: inherit; border-radius: 10px; background: var(--schwarz); color: #fff; font-size: 14px; line-height: 1.4; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: opacity .3s ease, transform .3s ease; }
+.meldung { position: fixed; left: 50%; bottom: 96px; z-index: 60; width: max-content; max-width: min(88vw, 520px); padding: 12px 18px; font-family: inherit; border-radius: 10px; background: var(--schwarz); color: #fff; font-size: 14px; line-height: 1.4; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: opacity .3s ease, transform .3s ease; }
 .meldung.an { opacity: 1; transform: translate(-50%, 0); }
 .meldung.fehler { background: var(--rot); }
 
@@ -191,6 +227,12 @@
 .vw .stopps.sortieren .stopp > :not(.stopp-kurz) { display: none; }
 .vw .stopps.sortieren .stopp-kurz { display: flex; }
 .vw .stopps.sortieren > .knopf { visibility: hidden; }
+/* Umgebung tritt zurück */
+.vw .formular > * { transition: opacity .25s ease; }
+.vw .formular.sortiert { padding-bottom: 100vh; } /* Platz zum Nachrollen */
+.vw .formular.sortiert > :not(.stopps) { opacity: .25; }
+.vw .stopp { transition: opacity .25s ease, scale .25s ease; }
+.vw .stopps.sortieren .stopp:not(.zieht) { opacity: .55; scale: .97; }
 .vw .stopp.zieht { z-index: 5; border-color: var(--schwarz); box-shadow: 0 12px 28px rgba(0, 0, 0, .18); }
 
 /* Konten, Einladungen, E-Mail-Versand */
@@ -202,15 +244,25 @@
 .vw .konto-zeile .titel { white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
 .vw .konto-zeile .unter { overflow-wrap: anywhere; }
 .vw .konto-zeile .link { align-self: center; }
-.vw .pw-zeigen { display: flex; align-items: center; gap: 8px; margin-top: -14px; font-size: 14px; color: var(--grau); }
 
 /* Zeile nach links wischen: Löschen dahinter */
-.vw .wisch { position: relative; overflow: hidden; transition: height .3s ease, opacity .3s ease; }
-.vw .wisch > .zeile { position: relative; z-index: 1; background: var(--weiss, #fff); touch-action: pan-y; }
+.vw .wisch { position: relative; overflow: hidden; transition: height .34s cubic-bezier(.3, .8, .3, 1), opacity .25s ease; }
+.vw .wisch > .zeile { position: relative; z-index: 1; background: #fff; touch-action: pan-y; }
 .vw .wisch-knoepfe { position: absolute; inset: 0 0 0 auto; display: flex; }
-.vw .wisch-knopf { width: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #c7422c; color: #fff; font-size: 12px; border: 0; }
+.vw .wisch-knopf { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #fff; font-size: 12px; white-space: nowrap; border: 0; transition: flex-grow .22s ease, opacity .16s ease; }
 .vw .wisch-knopf.teilen { background: #5a5a5a; }
-.vw .wisch-knopf.aus { background: transparent; }
+/* Löschen: rot; beim Halten weiß mit rotem Rand, das Rot füllt den Balken von links */
+.vw .wisch-knopf.loeschen, .vw .loesch-balken { background: #fff; color: #c7422c; }
+.vw .hb-lage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.vw .hb-lage > span { display: flex; }
+.vw .hb-voll { background: #c7422c; color: #fff; }
+.vw .wisch-knopf .lang { display: none; }
+.vw .wisch-knoepfe.haelt .teilen { flex-grow: 0; opacity: 0; }
+.vw .wisch-knoepfe.haelt .loeschen { box-shadow: inset 0 0 0 1.5px #c7422c; }
+.vw .wisch-knoepfe.haelt .hb-lage, .vw .loesch-balken .hb-lage { flex-direction: row; gap: 8px; font-size: 15px; }
+.vw .wisch-knoepfe.haelt .kurz { display: none; }
+.vw .wisch-knoepfe.haelt .lang { display: block; }
+.vw .loesch-balken { position: relative; width: 100%; min-height: 52px; border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px #c7422c; }
 .vw .wisch.weg { height: 0 !important; opacity: 0; }
 .vw .konto-zeile.geloescht .titel, .vw .konto-zeile.geloescht .nr { color: var(--grau); text-decoration: line-through; }
 
@@ -221,10 +273,6 @@
 .vw .schalter-zeile .titel { font-size: 17px; }
 .vw .schalter-zeile .unter { font-size: 12px; color: var(--grau); }
 .vw .schalter-zeile input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.vw .schalter { width: 46px; height: 28px; border-radius: 14px; background: #e2e2e2; position: relative; transition: background .2s ease; }
-.vw .schalter::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform .2s ease; }
-.vw .schalter-zeile input:checked + .schalter { background: var(--orange); }
-.vw .schalter-zeile input:checked + .schalter::after { transform: translateX(18px); }
-.vw .schalter-zeile input:focus-visible + .schalter { outline: 2px solid var(--orange); outline-offset: 2px; }
+.vw .schalter-zeile input:focus-visible + .zs { outline: 2px solid var(--orange); outline-offset: 2px; }
 .vw .geraet { display: flex; flex-direction: column; gap: 12px; }
 .vw .konto-zeile .pfeil-r { font-size: 22px; color: var(--grau); padding-right: 4px; }

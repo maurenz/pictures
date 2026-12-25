@@ -99,7 +99,7 @@ Die Verwaltung steckt in den **Einstellungen** der Website (Personensymbol unten
 
 **Löschen**
 
-- Ein Foto löschst du mit dem **×** auf der Kachel und einem zweiten Antippen zur Bestätigung.
+- Ein Foto löschst du, indem du das **×** auf der Kachel gedrückt hältst, bis der Kreis voll ist. Danach geht sechs Sekunden lang **Rückgängig**.
 
 **Veröffentlichen**
 
@@ -146,7 +146,7 @@ Admin → Einstellungen → **Konten und Einladungen** → optional Nickname vor
 
 ### Konten löschen
 
-In der Kontenliste ein Konto nach links wischen → **Löschen** → bestätigen. Ab sofort ist keine Anmeldung mehr möglich und die Inhalte der Person sind unsichtbar. 7 Tage lang zeigt die Liste das Konto durchgestrichen mit **Wiederherstellen**; danach werden Konto, Alben samt Fotos, Routen und Freigaben endgültig entfernt. Das Admin-Konto steht immer oben und lässt sich nicht löschen.
+In der Kontenliste ein Konto nach links wischen → **Löschen** gedrückt halten. Ab sofort ist keine Anmeldung mehr möglich und die Inhalte der Person sind unsichtbar. 7 Tage lang zeigt die Liste das Konto durchgestrichen mit **Wiederherstellen**; danach werden Konto, Alben samt Fotos, Routen und Freigaben endgültig entfernt. Das Admin-Konto steht immer oben und lässt sich nicht löschen.
 
 ### Der Admin liest nur
 
@@ -154,7 +154,7 @@ Das Admin-Konto legt keine Alben oder Routen an und ändert keine. Es sieht alle
 
 ### Alben und Routen löschen
 
-In der Liste unter Alben bzw. Routen eine Zeile nach links wischen und **Löschen** tippen – das löscht sofort, ohne Rückfrage.
+In der Liste unter Alben bzw. Routen eine Zeile nach links wischen und **Löschen** gedrückt halten, bis der Balken voll ist. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.
 
 ### Nickname und Personenauswahl
 
