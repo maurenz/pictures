@@ -115,6 +115,8 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   geht es erst nach sechs Sekunden „Rückgängig“ oder beim Verlassen der Seite (`rueckgaengig`, `jetztAusfuehren`, `keepalive`).
 - Unterseiten: die Elternseite bleibt beim Tiefergehen unsichtbar darunter (`el.darunter`) und weicht beim Zurückwischen mit (`seiteEinrichten`).
   `translate` statt `transform` für das Darunterliegende: `.ansicht.an` hält ihr `transform` durch die Einblend-Animation fest.
+- Leiste: ein einziger oranger Punkt (`.leiste-punkt`, `punktSetzen`), auf der Weltkugel Teil ihres Symbols, sonst unter dem aktiven Tab.
+- Benachrichtigungen: je Schalter ein Symbol (`THEMA` in `bewegung.js`), sichtbar nur fünf Sekunden nach einer Änderung.
 - Menü „Erstellen“: ein Wert (Lage des Blatts) steuert auch den orangen Knopf; er wird in der Mulde mitgenommen und wieder in der Leiste abgesetzt.
 - Anleitung (`#/einstellungen/anleitung`, `src/anleitung.js`): Kapitel und Stichworte dort, Bilder und Gestenpositionen aus
   `python3 tools/anleitung/bilder.py` (startet eine Wegwerf-Kopie mit erfundenen Daten). Nach sichtbaren Änderungen an der
