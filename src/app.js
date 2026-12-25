@@ -2607,7 +2607,7 @@ const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator
 function meinKonto() { try { return JSON.parse(speicher.lies('ich') || 'null'); } catch { return null; } }
 
 async function tokenApi(aktion, daten) {
-  const r = await fetch(`admin/api.php?aktion=${aktion}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ besitzer: app.besitzer, ...daten }) });
+  const r = await fetch(`admin/api.php?aktion=${aktion}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ besitzer: speicher.lies('besitzer'), ...daten }) });
   const j = await r.json().catch(() => null);
   if (!r.ok || !j || !j.ok) throw new Error((j && j.fehler) || `Fehler ${r.status}`);
   return j;
