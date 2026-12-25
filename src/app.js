@@ -1581,6 +1581,30 @@ function leisteSetzen(ansicht) {
     t.classList.toggle('an', an);
     if (an) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   }
+  punktSetzen(k);
+}
+
+/* Der orange Punkt gehört zur Weltkugel: dort vervollständigt er das Symbol, sonst liegt er unter dem aktiven Tab
+   und die Kugel ist nur ein offener Kreis. Das aktive Symbol hebt sich an. */
+let leistePunkt = null;
+function punktSetzen(k) {
+  const tabs = [...document.querySelectorAll('.leiste .tab')], tab = tabs.find(t => t.dataset.k === k);
+  if (!tab) return;
+  const erst = !leistePunkt;
+  if (erst) {
+    const el = document.querySelector('.leiste-punkt');
+    const lage = { x: 0, y: 0, s: 1 };
+    const teil = art => feder(w => { lage[art] = w; el.style.transform = `translate(${lage.x.toFixed(2)}px, ${lage.y.toFixed(2)}px) scale(${lage.s.toFixed(3)})`; });
+    leistePunkt = { x: teil('x'), y: teil('y'), s: teil('s'), hoch: new Map(tabs.map(t => [t, feder(y => { t.firstElementChild.style.transform = y ? `translateY(${y.toFixed(2)}px)` : ''; })])) };
+    el.style.opacity = 1;
+  }
+  const kugel = k === 'globus', mitte = tab.offsetLeft + tab.offsetWidth / 2;
+  // auf der Kugel sitzt der Punkt in ihrer Lücke oben rechts (17.66 | 6.34 im 24er-Symbol, um 4 px angehoben)
+  const hin = (f, ziel, art) => { if (erst) f.setze(ziel); else if (f.ziel !== ziel) f.nach(ziel, art); };
+  hin(leistePunkt.x, kugel ? mitte + 5.66 : mitte, { k: 190, z: 0.8, rest: 0.05 });
+  hin(leistePunkt.y, kugel ? 58.34 : 87.5, { k: 260, z: 0.55, rest: 0.05 });
+  hin(leistePunkt.s, kugel ? 0.57 : 0.9, { k: 260, z: 0.7, rest: 0.005 });
+  for (const [t, f] of leistePunkt.hoch) hin(f, t === tab ? -4 : 0, { k: 420, z: 0.5, rest: 0.05 });
 }
 
 function modusKnopfBauen() {

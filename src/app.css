@@ -122,11 +122,9 @@ html.in-einst .modus { visibility: hidden; }
 .leiste .tab[data-k="globus"] { left: 92px; }
 .leiste .tab[data-k="bogen"] { left: 154px; }
 .leiste .tab[data-k="einst"] { left: 288px; }
-.leiste .tab .punkt { fill: currentColor; stroke: none; transition: fill .3s ease; }
 .leiste .tab.an { color: var(--schwarz); }
-.leiste .tab.an .punkt { fill: var(--orange); }
-.leiste .tab::after { content: ''; position: absolute; left: 50%; bottom: 1px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--orange); opacity: 0; transform: scale(.3); transition: opacity .3s ease, transform .3s var(--aus); }
-.leiste .tab.an::after { opacity: 1; transform: none; }
+/* der eine Punkt: Teil des Kugelsymbols oder unter dem Symbol des aktiven Tabs (leisteSetzen) */
+.leiste-punkt { position: absolute; left: 0; top: 0; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--orange); opacity: 0; pointer-events: none; }
 .leiste .plus {
   position: absolute; left: 218px; top: 9px; width: 52px; height: 52px; border-radius: 50%;
   background: var(--weiss); border: 2px solid var(--orange); color: var(--orange);
@@ -640,6 +638,8 @@ html.reise-offen { overflow: hidden; }
 .zs-knopf { position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fff; color: #333; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
 .zs-i { position: absolute; inset: 4px; display: flex; }
 .zs-i svg { width: 18px; height: 18px; }
+.zs.fluechtig .zs-i svg { opacity: 0; transition: opacity .5s ease; }
+.zs.fluechtig.zeigt .zs-i svg { opacity: 1; transition-duration: .15s; }
 
 /* Symbolknöpfe */
 .icon-knopf { position: relative; }

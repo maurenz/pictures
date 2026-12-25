@@ -118,13 +118,28 @@ const SI = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="
 const SCHALTER_ICON = {
   sonne: `<svg ${SI}><circle cx="12" cy="12" r="4"/><path d="M12 3.2v2M12 18.8v2M3.2 12h2M18.8 12h2M5.8 5.8l1.4 1.4M16.8 16.8l1.4 1.4M18.2 5.8l-1.4 1.4M7.200 16.8l-1.400 1.4"/></svg>`,
   mond: `<svg ${SI}><path d="M19 14.200A7.800 7.800 0 0 1 9.800 5a7.800 7.800 0 1 0 9.200 9.200Z"/></svg>`,
-  glocke: `<svg ${SI}><path d="M6.500 16.500V11a5.500 5.500 0 0 1 11 0v5.500l1.500 1.500H5z"/><path d="M10.300 20.700h3.400"/></svg>`,
-  hoerer: `<svg ${SI}><path d="M4.500 15v-2.500a7.500 7.500 0 0 1 15 0V15"/><rect x="3.700" y="14" width="3.800" height="6" rx="1.500"/><rect x="16.500" y="14" width="3.800" height="6" rx="1.500"/></svg>`,
 };
 
-/* bahn: leeres Element. lies() → aktueller Stand, umlegen(an) nach dem Ziehen. Rückgabe: neu() gleitet zum Stand von lies() */
-export function ziehSchalter(bahn, { an, aus, lies, umlegen }) {
+/* Benachrichtigungen: je Schalter ein eigenes Symbol; aus = dasselbe Symbol durchgestrichen */
+const THEMA = {
+  handy: '<rect x="7.500" y="3.500" width="9" height="17" rx="2"/><path d="M4 9v6M20 9v6M11 17.800h2"/>',
+  zahl: '<path d="M13.500 5H7a2.500 2.500 0 0 0-2.500 2.500V17A2.500 2.500 0 0 0 7 19.500h9.500A2.500 2.500 0 0 0 19 17v-6.500"/><circle cx="18" cy="6" r="2.600" fill="currentColor"/>',
+  brief: '<rect x="3.500" y="6" width="17" height="12.500" rx="2"/><path d="m4.200 7.500 7.800 6 7.800-6"/>',
+  woche: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3.500v3.500M15.500 3.500v3.500M8 14.800h8"/>',
+  ort: '<path d="M12 21c-4.300-4.700-6.300-8-6.300-11a6.300 6.300 0 0 1 12.600 0c0 3-2 6.300-6.300 11Z"/><circle cx="12" cy="10" r="2.200"/>',
+  person: '<circle cx="10" cy="8" r="3.500"/><path d="M3.500 19.500c.8-3.700 3.300-5.500 6.500-5.500s5.700 1.800 6.500 5.500M19 7v6M16 10h6"/>',
+  eigen: '<circle cx="10" cy="8" r="3.500"/><path d="M3.500 19.500c.8-3.700 3.300-5.500 6.500-5.500 1.500 0 2.800.4 3.900 1.100M15.500 17.500l2 2 4-4.500"/>',
+};
+for (const [k, v] of Object.entries(THEMA)) {
+  SCHALTER_ICON[k] = `<svg ${SI}>${v}</svg>`;
+  SCHALTER_ICON[`${k}Aus`] = `<svg ${SI}>${v}<path d="M4 4l16 16" stroke="#fff" stroke-width="5"/><path d="M4 4l16 16"/></svg>`;
+}
+
+/* bahn: leeres Element. lies() → aktueller Stand, umlegen(an) nach dem Ziehen. Rückgabe: neu() gleitet zum Stand von lies().
+   fluechtig: Symbol erscheint erst durch zeigen() und verschwindet nach fünf Sekunden wieder */
+export function ziehSchalter(bahn, { an, aus, lies, umlegen, fluechtig = false }) {
   bahn.classList.add('zs');
+  if (fluechtig) bahn.classList.add('fluechtig');
   bahn.innerHTML = `<span class="zs-farbe"></span><span class="zs-knopf"><span class="zs-i">${SCHALTER_ICON[aus]}</span><span class="zs-i">${SCHALTER_ICON[an]}</span></span>`;
   const [farbe, knopf] = bahn.children, [iAus, iAn] = knopf.children, WEG = 22;
   const klemme = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -170,7 +185,9 @@ export function ziehSchalter(bahn, { an, aus, lies, umlegen }) {
   bahn.addEventListener('pointercancel', ende);
   // nach dem Ziehen folgt noch ein Klick: er würde gleich wieder umschalten
   bahn.addEventListener('click', e => { if (gezogen) { e.preventDefault(); e.stopPropagation(); } }, true);
-  return { neu, feder: f };
+  let uhr = 0;
+  const zeigen = () => { bahn.classList.add('zeigt'); clearTimeout(uhr); uhr = setTimeout(() => bahn.classList.remove('zeigt'), 5000); };
+  return { neu, zeigen, feder: f };
 }
 
 /* ---------- Auswahl: die Fläche streckt sich zum Ziel, das Ende zieht schnell nach ---------- */

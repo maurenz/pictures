@@ -1138,26 +1138,26 @@ async function kontenAnsicht() {
 /* ---------- Benachrichtigungen: Schalter ---------- */
 
 const BENACHRICHTIGUNGEN = [
-  ['push', 'Mitteilung bei neuen Alben', 'Auf dem Handy, wenn die Seite als App installiert ist'],
-  ['badge', 'Zahl am App-Symbol', 'Neue Alben anderer Personen, die du noch nicht geöffnet hast'],
-  ['mailNeu', 'E-Mail bei neuen Alben', 'Eine Mail pro neuem Album anderer Personen'],
-  ['mailWoche', 'Wöchentliche Zusammenfassung', 'Einmal pro Woche per E-Mail, nur wenn es Neues gibt'],
-  ['routenOrte', 'Routen an meinen Orten', 'Wenn eine Route einer anderen Person dorthin führt, wo du Fotos hast'],
-  ['einladung', 'Einladung angenommen', 'Mitteilung und E-Mail, wenn jemand ein Konto anlegt', true],
+  ['push', 'Mitteilung bei neuen Alben', 'Auf dem Handy, wenn die Seite als App installiert ist', 'handy'],
+  ['badge', 'Zahl am App-Symbol', 'Neue Alben anderer Personen, die du noch nicht geöffnet hast', 'zahl'],
+  ['mailNeu', 'E-Mail bei neuen Alben', 'Eine Mail pro neuem Album anderer Personen', 'brief'],
+  ['mailWoche', 'Wöchentliche Zusammenfassung', 'Einmal pro Woche per E-Mail, nur wenn es Neues gibt', 'woche'],
+  ['routenOrte', 'Routen an meinen Orten', 'Wenn eine Route einer anderen Person dorthin führt, wo du Fotos hast', 'ort'],
+  ['einladung', 'Einladung angenommen', 'Mitteilung und E-Mail, wenn jemand ein Konto anlegt', 'person', true],
 ];
 
-/* Schalterzeile: Glocke = an, Kopfhörer = aus; tippen oder ziehen */
-function schalterZeile(mitte, an, aendern) {
+/* Schalterzeile: tippen oder ziehen; das Symbol erscheint nach einer Änderung für fünf Sekunden */
+function schalterZeile(mitte, symbol, an, aendern) {
   const box = h('input', { type: 'checkbox', role: 'switch', checked: !!an });
   const bahn = h('span', { 'aria-hidden': 'true' });
-  const z = ziehSchalter(bahn, { an: 'glocke', aus: 'hoerer', lies: () => box.checked, umlegen: neu => { box.checked = neu; box.dispatchEvent(new Event('change')); } });
-  box.addEventListener('change', () => { z.neu(); Promise.resolve(aendern(box.checked, box)).then(z.neu); });
+  const z = ziehSchalter(bahn, { an: symbol, aus: `${symbol}Aus`, fluechtig: true, lies: () => box.checked, umlegen: neu => { box.checked = neu; box.dispatchEvent(new Event('change')); } });
+  box.addEventListener('change', () => { z.zeigen(); z.neu(); Promise.resolve(aendern(box.checked, box)).then(z.neu); });
   return h('label', { class: 'schalter-zeile' }, h('span', { class: 'mitte' }, ...mitte), box, bahn);
 }
 
 function schalterListe(werte, admin, aendern) {
-  return h('div', { class: 'schalter-liste' }, ...BENACHRICHTIGUNGEN.filter(b => !b[3] || admin).map(([k, titel, unter]) => {
-    return schalterZeile([h('span', { class: 'titel', text: titel }), h('span', { class: 'unter', text: unter })], werte[k], (an, box) => aendern(k, an, box));
+  return h('div', { class: 'schalter-liste' }, ...BENACHRICHTIGUNGEN.filter(b => !b[4] || admin).map(([k, titel, unter, symbol]) => {
+    return schalterZeile([h('span', { class: 'titel', text: titel }), h('span', { class: 'unter', text: unter })], symbol, werte[k], (an, box) => aendern(k, an, box));
   }));
 }
 
@@ -1190,7 +1190,7 @@ async function benachrichtigungAnsicht() {
   };
   // Admin: private Konten derselben Person
   const eigeneListe = () => h('div', { class: 'schalter-liste' }, ...d.konten.map(k => {
-    return schalterZeile([h('span', { class: 'titel', text: k.nick })], k.eigen, async (an, box) => {
+    return schalterZeile([h('span', { class: 'titel', text: k.nick })], 'eigen', k.eigen, async (an, box) => {
       k.eigen = an;
       try {
         await api('benachrichtigung', { daten: { eigeneKonten: d.konten.filter(x => x.eigen).map(x => x.id) } });
