@@ -411,6 +411,9 @@ html.reise-offen { overflow: hidden; }
 .unterseite.rein { animation: von-rechts .4s var(--aus) both; }
 .unterseite.raus { animation: nach-rechts .34s cubic-bezier(.4, 0, .6, 1) both; pointer-events: none; }
 .unterseite-kopf { flex: none; display: flex; align-items: center; min-height: 54px; padding: 10px 8px 0; }
+.kurzhinweis { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 90; width: max-content; max-width: min(88vw, 460px); padding: 12px 18px; border-radius: 10px; background: #111; color: #fff; font-size: 15px; line-height: 1.4; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
+.kurzhinweis.an { opacity: 1; transform: translate(-50%, 0); }
+
 /* ---------- Anleitung ---------- */
 .einst-anleitung { margin-top: 18px; }
 .anleitung h1 { margin-bottom: 14px; }

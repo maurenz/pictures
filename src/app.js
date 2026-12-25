@@ -26,6 +26,7 @@ const ICON = {
   links: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M15 5l-7 7 7 7"/></svg>`,
   info: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.1"/></svg>`,
   kontrast: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5.99 18.01A8.5 8.5 0 0 1 18.01 5.99Z" fill="currentColor" stroke="none"/></svg>`,
+  teilen: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M8.5 9.5H7A1.5 1.5 0 0 0 5.5 11v8A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17 9.5h-1.5"/><path d="M12 14.5V3.5"/><path d="M8.6 6.8 12 3.4l3.4 3.4"/></svg>`,
   zu: `<svg width="22" height="22" viewBox="0 0 24 24" ${S}><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>`,
   foto: `<svg width="20" height="20" viewBox="0 0 24 24" ${S}><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M4 16.5l4.5-4.5 3.5 3.5 2.5-2.5 5 5"/><circle cx="15.5" cy="9.5" r="1.4"/></svg>`,
   route: `<svg width="20" height="20" viewBox="0 0 24 24" ${S}><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M8.2 17.2C14 15.5 9 9 15.8 6.8" stroke-dasharray="2.5 2.5"/></svg>`,
@@ -2167,6 +2168,42 @@ function reiseSchliessen(sofort = false) {
 }
 
 /* ================================================================== */
+/* Teilen                                                              */
+/* ================================================================== */
+
+/* Adresse ohne Zusätze: ein Freigabeschlüssel in der eigenen Adresse wird nie unbemerkt mitgeteilt */
+const seitenAdresse = () => location.origin + location.pathname;
+
+/* Nummern der Alben, die jeder mit dem Link öffnen kann; null = nicht feststellbar */
+let offeneAlben = null;
+function oeffentlicheAlben() {
+  if (!app.besitzer && !freigabeSchluessel()) return Promise.resolve(null); // sieht ohnehin nur Öffentliches
+  offeneAlben = offeneAlben || fetch('data/site.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : Promise.reject(new Error())))
+    .then(d => new Set((d.alben || []).map(a => a.nr))).catch(() => { offeneAlben = null; return null; });
+  return offeneAlben;
+}
+
+/* Teilen-Menü des Geräts (iOS, Android, Safari, Chrome …), sonst Link kopieren */
+async function teilen(titel, url) {
+  if (navigator.share) {
+    try { await navigator.share({ title: titel, url }); return; }
+    catch (err) { if (err && err.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); hinweisZeigen('Link kopiert.'); }
+  catch { window.prompt('Link kopieren:', url); }
+}
+
+let hinweisZeit = 0;
+function hinweisZeigen(text, lang = false) {
+  let el = document.querySelector('.kurzhinweis');
+  if (!el) { el = h('div', { class: 'kurzhinweis', role: 'status' }); document.body.append(el); void el.offsetHeight; }
+  el.textContent = text;
+  el.classList.add('an');
+  clearTimeout(hinweisZeit);
+  hinweisZeit = setTimeout(() => el.classList.remove('an'), lang ? 6000 : 2200);
+}
+
+/* ================================================================== */
 /* Album                                                               */
 /* ================================================================== */
 
@@ -2180,6 +2217,7 @@ class AlbumAnsicht {
     this.diaCache = new Map();
     this.wechsel = null;
     this.bauen();
+    if (!vorschau) oeffentlicheAlben(); // vorab, damit das Teilen-Menü ohne Wartezeit aufgeht
     this.zeigen(0);
     this.tasten = e => {
       if (e.key === 'ArrowRight') this.gehe(1);
@@ -2224,7 +2262,8 @@ class AlbumAnsicht {
         h('a', { class: 'album-zurueck-oben', href: '#/', onclick: e => { e.preventDefault(); albumSchliessen(); } }, h('span', { icon: 'links' }), h('span', { text: 'Übersicht' })),
         h('div', { class: 'rechts' },
           h('button', { class: 'icon-knopf info-knopf', 'aria-label': 'Albuminformationen', icon: 'info', onclick: () => this.infoUm(true) }),
-          h('button', { class: 'icon-knopf', 'aria-label': 'Hell oder dunkel', onclick: () => this.kontrastUm() }, this.kontrast))),
+          h('button', { class: 'icon-knopf', 'aria-label': 'Hell oder dunkel', onclick: () => this.kontrastUm() }, this.kontrast),
+          this.vorschau ? null : h('button', { class: 'icon-knopf teilen-knopf', 'aria-label': 'Foto teilen', icon: 'teilen', onclick: () => this.teilen() }))),
       h('div', { class: 'album-mitte' },
         h('div', { class: 'buehne-spalte' }, this.buehne, this.striche),
         h('aside', { class: 'album-seite' },
@@ -2254,6 +2293,23 @@ class AlbumAnsicht {
   }
 
   infoUm(an) { this.infoEl.hidden = !an; }
+
+  /* Link auf das gezeigte Foto, immer über sein eigenes Album (in Routen ändert sich die Zählung) */
+  async teilen() {
+    const foto = this.a.fotos[this.i];
+    const album = foto.quelle || this.a;
+    const nr = album.fotos.findIndex(f => f === foto || (foto.quelle && f.nr === foto.nr)) + 1 || 1;
+    const ziel = `#/album/${album.nr}/${nr}`;
+    const offen = await oeffentlicheAlben();
+    let suche = '';
+    if (offen && !offen.has(album.nr)) {
+      // Album „Mit Link“: Gäste geben ihren eigenen Freigabelink weiter, Angemeldete wählen ihn unter „Freigaben“
+      const f = app.besitzer ? null : freigabeSchluessel();
+      if (!f) { hinweisZeigen('Das Album ist nicht online. Zum Teilen auf „Online“ stellen oder einen Link unter „Freigaben“ nutzen.', true); return; }
+      suche = `?f=${f}`;
+    }
+    teilen(album.titel, `${seitenAdresse()}${suche}${ziel}`);
+  }
 
   massFuer(foto) {
     const b = this.buehne.getBoundingClientRect();
@@ -2710,6 +2766,7 @@ new MutationObserver(liste => {
 
 window.Pictures = { pushStatus, pushAktivieren, pushAbschalten, badgeNeu: () => ungesehenLaden(),
   // Infoseiten: Standardtext und Übernahme nach dem Speichern
+  teilen: (titel, ziel, suche = '') => teilen(titel, `${seitenAdresse()}${suche}${ziel}`),
   ueberStandard: () => UEBER_TEXT, seitenSetzen: s => { DATEN.seiten = { ...DATEN.seiten, ...s }; } };
 
 function albumOeffnen(nr, fotoNr) {

@@ -259,8 +259,9 @@ async def aufnahmen(L, N):
     await bild(m, 'album-blaettern', bu['t'], bu['b'], [zug(290, bu['y'], 110, bu['y'])])
     await bild(m, 'album-zoomen', bu['t'], bu['b'], [zwei(196, bu['y'])])
     await bild(m, 'album-schliessen', bu['t'], bu['b'], [zug(196, bu['y'] - 110, 196, bu['y'] + 110)])
-    i = await r(m, '.info-knopf'); re = await r(m, '.album-oben .icon-knopf', 1)
-    await bild(m, 'album-info', 0, i['b'] + 70, [nr(i['x'], i['b'] + 14, 1), nr(re['x'], re['b'] + 14, 2)])
+    i = await r(m, '.info-knopf'); re = await r(m, '.album-oben .icon-knopf', 1); te = await r(m, '.teilen-knopf')
+    await bild(m, 'album-info', 0, i['b'] + 70, [nr(i['x'], i['b'] + 14, 1), nr(re['x'], re['b'] + 14, 2), nr(te['x'], te['b'] + 14, 3)])
+    await bild(m, 'teilen-foto', 0, i['b'] + 70, [tipp(dict(x=te['x'], y=te['y'] + 30))])
     await m.context.close()
 
     # ----- Routen -----
@@ -325,8 +326,11 @@ async def aufnahmen(L, N):
     await finger(m, 'touchStart', 330, w['y'])
     for d in range(1, 12): await finger(m, 'touchMove', 330 - d * 15, w['y']); await m.wait_for_timeout(16)
     await finger(m, 'touchEnd'); await m.wait_for_timeout(700)
-    lk, w0, w2 = await r(m, '.wisch.offen .wisch-knopf'), await r(m, '.wisch', 0), await r(m, '.wisch', 2)
-    await bild(m, 'loeschen', w0['t'], w2['b'], [zug(236, w['y'], 100, w['y']), tipp(dict(x=lk['r'] - 12, y=lk['b'] - 6))])
+    lk, w0, w2 = await r(m, '.wisch.offen .loeschen'), await r(m, '.wisch', 0), await r(m, '.wisch', 2)
+    await bild(m, 'loeschen', w0['t'], w2['b'], [zug(150, w['y'], 40, w['y']), tipp(dict(x=lk['r'] - 12, y=lk['b'] - 6))])
+
+    tk = await r(m, '.wisch.offen .teilen')
+    await bild(m, 'teilen-zeile', w0['t'], w2['b'], [zug(150, w['y'], 40, w['y']), tipp(dict(x=tk['r'] - 12, y=tk['b'] - 6))])
 
     # ----- Konto, Mitteilungen -----
     await gehe(m, '#/einstellungen/konto', 1800)
