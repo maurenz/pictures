@@ -1835,6 +1835,10 @@ function einstellungenBauen() {
     const abmelden = h('button', { class: 'einst-abmelden', type: 'button', text: 'Abmelden', onclick: async () => {
       abmelden.disabled = true;
       try { await verwaltung('abmelden'); } catch { /* Sitzung schon beendet */ }
+      const ichWar = meinKonto();
+      if (ichWar) kontenMerken(ichWar.id);
+      // höchstens 2 s warten, damit Abmelden auch offline klappt
+      await Promise.race([pushTrennen().catch(() => {}), new Promise(ok => setTimeout(ok, 2000))]);
       speicher.weg('besitzer');
       speicher.weg('ich');
       location.reload();
@@ -2671,25 +2675,44 @@ async function tokenApi(aktion, daten) {
   return j;
 }
 
-/* Angemeldet: vom Server (gilt auf allen Geräten). Sonst: auf diesem Gerät seit dem ersten Besuch. */
+/* Angemeldet: immer vom Server (gilt auf allen Geräten). Sonst: auf diesem Gerät seit dem ersten Besuch, ohne Zahl am Symbol. */
 async function ungesehenLaden() {
   if (app.besitzer) {
+    const ich = meinKonto();
+    if (ich) kontenMerken(ich.id);
     try {
-      const r = await tokenApi('ungesehen');
+      let r = await tokenApi('ungesehen');
+      // einmal je Konto: auf diesem Gerät schon geöffnete Alben nachmelden (der Abgleich fiel zeitweise aus)
+      const abgleich = `gesehenAbgleich-${ich ? ich.id : ''}`;
+      if (!speicher.lies(abgleich)) {
+        const schon = lokalGesehen().filter(nr => r.alben.includes(nr));
+        if (schon.length) r = { ...r, alben: (await tokenApi('gesehen', { alben: schon })).alben };
+        speicher.schreib(abgleich, '1');
+      }
       app.ungesehen = new Set(r.alben);
       app.badgeAn = !!(r.einstellungen && r.einstellungen.badge);
       neuMarkieren();
-      return;
-    } catch { /* wie ohne Konto */ }
+    } catch { /* offline o. Ä.: Stand behalten statt zu raten */ }
+    return;
   }
   let erst = speicher.lies('erstbesuch');
   if (!erst) { erst = new Date().toISOString(); speicher.schreib('erstbesuch', erst); }
-  let ges = [];
-  try { ges = JSON.parse(speicher.lies('gesehen') || '[]'); } catch { /* leer */ }
-  const gesehen = new Set(ges), ab = Date.parse(erst), ich = meinKonto();
-  app.ungesehen = new Set((DATEN.alben || []).filter(a => a.seit && Date.parse(a.seit) > ab && !gesehen.has(a.nr) && (!ich || a.von !== ich.id)).map(a => a.nr));
-  app.badgeAn = true;
+  const gesehen = new Set(lokalGesehen()), ab = Date.parse(erst), eigene = new Set(kontenMerken());
+  app.ungesehen = new Set((DATEN.alben || []).filter(a => a.seit && Date.parse(a.seit) > ab && !gesehen.has(a.nr) && !eigene.has(a.von)).map(a => a.nr));
+  app.badgeAn = false;
   neuMarkieren();
+}
+
+function lokalGesehen() {
+  try { return JSON.parse(speicher.lies('gesehen') || '[]'); } catch { return []; }
+}
+
+/* Konten, die auf diesem Gerät angemeldet waren: ihre Alben sind auch nach dem Abmelden nicht „neu“ */
+function kontenMerken(id) {
+  let liste = [];
+  try { liste = JSON.parse(speicher.lies('geraeteKonten') || '[]'); } catch { /* leer */ }
+  if (id && !liste.includes(id)) { liste.push(id); speicher.schreib('geraeteKonten', JSON.stringify(liste)); }
+  return liste;
 }
 
 /* Orange Punkte: Globus-Namen, Zeitstrahl, Kacheln, Ortsliste */
@@ -2715,9 +2738,7 @@ function albenGesehen(nrs) {
   if (!nrs.length) return;
   for (const n of nrs) app.ungesehen.delete(n);
   neuMarkieren();
-  let ges = [];
-  try { ges = JSON.parse(speicher.lies('gesehen') || '[]'); } catch { /* leer */ }
-  speicher.schreib('gesehen', JSON.stringify([...new Set([...ges, ...nrs])].slice(-1000)));
+  speicher.schreib('gesehen', JSON.stringify([...new Set([...lokalGesehen(), ...nrs])].slice(-1000)));
   if (app.besitzer) tokenApi('gesehen', { alben: nrs }).catch(() => {});
 }
 
@@ -2746,6 +2767,28 @@ async function pushAktivieren() {
   let abo = await reg.pushManager.getSubscription();
   if (!abo) abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64Bytes(k.schluessel) });
   await tokenApi('push_anmelden', { abo: abo.toJSON() });
+  speicher.schreib('pushKonto', pushKennung(abo));
+}
+
+const pushKennung = abo => `${(meinKonto() || {}).id || ''}|${abo.endpoint}`;
+
+/* Mitteilungen gehören zum angemeldeten Konto: nach einem Kontowechsel (oder fehlgeschlagener Anmeldung) neu zuordnen */
+async function pushZuordnen() {
+  if (!app.besitzer || !('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const abo = reg && reg.pushManager && await reg.pushManager.getSubscription();
+  if (!abo || speicher.lies('pushKonto') === pushKennung(abo)) return;
+  await tokenApi('push_anmelden', { abo: abo.toJSON() });
+  speicher.schreib('pushKonto', pushKennung(abo));
+}
+
+/* Beim Abmelden: dieses Gerät bekommt keine Mitteilungen des Kontos mehr */
+async function pushTrennen() {
+  speicher.weg('pushKonto');
+  if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const abo = reg && reg.pushManager && await reg.pushManager.getSubscription();
+  if (abo) await tokenApi('push_abmelden', { endpoint: abo.endpoint });
 }
 
 async function pushAbschalten() {
@@ -2753,6 +2796,7 @@ async function pushAbschalten() {
   const abo = reg && await reg.pushManager.getSubscription();
   if (!abo) return;
   await tokenApi('push_abmelden', { endpoint: abo.endpoint }).catch(() => {});
+  speicher.weg('pushKonto');
   await abo.unsubscribe();
 }
 
@@ -3201,8 +3245,10 @@ async function start() {
   await route();
   ungesehenLaden();
   // Mitteilungen: Service Worker aktuell halten; fällige Benachrichtigungen anstoßen
-  if ('serviceWorker' in navigator && app.besitzer) navigator.serviceWorker.register('sw.js').catch(() => {});
-  setTimeout(() => { fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); }, 2500);
+  if ('serviceWorker' in navigator && app.besitzer) navigator.serviceWorker.register('sw.js').then(pushZuordnen).catch(() => {});
+  const puls = () => { if (!document.hidden) fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); };
+  setTimeout(puls, 2500);
+  setInterval(puls, 180000); // solange die Seite offen ist, gehen fällige Mitteilungen auch später noch raus
 }
 
 start();

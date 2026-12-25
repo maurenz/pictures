@@ -871,11 +871,22 @@ if ($aktion === 'benachrichtigung') {
             // Wochenmail: ab jetzt zählen
             if ($alt['mailWoche'] && !einstellungen_von($n)['mailWoche']) { $n['letzteWoche'] = time(); }
             $n['benachrichtigung'] = $alt;
+            // Admin: weitere eigene Konten, deren Alben nicht als neu gelten
+            if (is_array($e['eigeneKonten'] ?? null) && ($n['rolle'] ?? '') === 'admin') {
+                $gibt = array_map(fn($x) => (int) $x['id'], $db['nutzer']);
+                $n['eigeneKonten'] = array_values(array_intersect(array_unique(array_map('intval', $e['eigeneKonten'])), $gibt));
+            }
             return $alt;
         });
         antwort(['ok' => true, 'einstellungen' => $neu]);
     }
-    antwort(['ok' => true, 'einstellungen' => einstellungen_von($ich), 'geraete' => count($ich['push'] ?? []), 'mail' => mail_eingerichtet(), 'admin' => ist_admin()]);
+    antwort(['ok' => true, 'einstellungen' => einstellungen_von($ich), 'geraete' => count($ich['push'] ?? []), 'mail' => mail_eingerichtet(), 'admin' => ist_admin(),
+        'konten' => ist_admin() ? (function () use ($ich) {
+            $db = db_lesen();
+            $eigene = eigene_konten($db, $ich);
+            return array_values(array_map(fn($x) => ['id' => (int) $x['id'], 'nick' => nutzer_name($x), 'eigen' => in_array((int) $x['id'], $eigene, true)],
+                array_filter($db['nutzer'], fn($x) => (int) $x['id'] !== (int) $ich['id'] && empty($x['geloescht']))));
+        })() : []]);
 }
 
 /* ---------- Admin: Einladungen, Konten, E-Mail-Versand ---------- */

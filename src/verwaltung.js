@@ -948,7 +948,7 @@ async function kontenAnsicht() {
 
 const BENACHRICHTIGUNGEN = [
   ['push', 'Mitteilung bei neuen Alben', 'Auf dem Handy, wenn die Seite als App installiert ist'],
-  ['badge', 'Zahl am App-Symbol', 'Wie viele Alben du noch nicht geöffnet hast'],
+  ['badge', 'Zahl am App-Symbol', 'Neue Alben anderer Personen, die du noch nicht geöffnet hast'],
   ['mailNeu', 'E-Mail bei neuen Alben', 'Eine Mail pro neuem Album anderer Personen'],
   ['mailWoche', 'Wöchentliche Zusammenfassung', 'Einmal pro Woche per E-Mail, nur wenn es Neues gibt'],
   ['routenOrte', 'Routen an meinen Orten', 'Wenn eine Route einer anderen Person dorthin führt, wo du Fotos hast'],
@@ -996,6 +996,18 @@ async function benachrichtigungAnsicht() {
       if (k === 'badge' && P.badgeNeu) P.badgeNeu();
     } catch (err) { box.checked = !an; meldung(err.message, 'fehler'); }
   };
+  // Admin: private Konten derselben Person
+  const eigeneListe = () => h('div', { class: 'schalter-liste' }, ...d.konten.map(k => {
+    const box = h('input', { type: 'checkbox', role: 'switch', checked: k.eigen });
+    box.addEventListener('change', async () => {
+      k.eigen = box.checked;
+      try {
+        await api('benachrichtigung', { daten: { eigeneKonten: d.konten.filter(x => x.eigen).map(x => x.id) } });
+        if (P.badgeNeu) P.badgeNeu();
+      } catch (err) { k.eigen = !k.eigen; box.checked = k.eigen; meldung(err.message, 'fehler'); }
+    });
+    return h('label', { class: 'schalter-zeile' }, h('span', { class: 'mitte' }, h('span', { class: 'titel', text: k.nick })), box, h('span', { class: 'schalter', 'aria-hidden': 'true' }));
+  }));
   seite(
     h('header', { class: 'vw-kopf' }, h('h1', { text: 'Benachrichtigungen' })),
     h('div', { class: 'formular' },
@@ -1003,6 +1015,7 @@ async function benachrichtigungAnsicht() {
       geraet,
       h('h2', { class: 'label abstand', text: 'Worüber' }),
       schalterListe(d.einstellungen, d.admin, aendern),
+      ...(d.admin && d.konten.length ? [h('h2', { class: 'label abstand', text: 'Meine eigenen Konten' }), h('p', { class: 'hinweis', text: 'Alben dieser Konten gelten für dich nicht als neu.' }), eigeneListe()] : []),
       d.mail ? null : h('p', { class: 'hinweis', text: 'E-Mails werden erst verschickt, wenn der Admin den E-Mail-Versand eingerichtet hat.' })),
     navigation('benachrichtigungen'));
 }
