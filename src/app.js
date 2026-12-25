@@ -1823,7 +1823,7 @@ function einstellungenBauen() {
     } });
     el.append(...[h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }), anleitung,
       gruppe('Verwaltung', zeile('Alben', '#/einstellungen/alben'), zeile('Routen', '#/einstellungen/reisen'), zeile('Freigaben', '#/einstellungen/freigaben')),
-      ich && ich.rolle === 'admin' ? gruppe('Admin', zeile('Konten und Einladungen', '#/einstellungen/konten'), zeile('E-Mail-Versand', '#/einstellungen/mail')) : null,
+      ich && ich.rolle === 'admin' ? gruppe('Admin', zeile('Konten und Einladungen', '#/einstellungen/konten'), zeile('E-Mail-Versand', '#/einstellungen/mail'), zeile('Protokoll', '#/einstellungen/protokoll')) : null,
       gruppe('Persönlich', zeile('Konto', '#/einstellungen/konto'),
         zeile('Benachrichtigungen', '#/einstellungen/benachrichtigungen')),
       info, gruppe('Darstellung', dunkel), abmelden].filter(Boolean)); // ohne Admin-Gruppe: kein „null“
@@ -3011,6 +3011,7 @@ const UNTERSEITEN = {
   nutzer: { tiefe: 2, vw: 'nutzer', eltern: 'konten' },
   benachrichtigungen: { tiefe: 1, vw: 'benachrichtigungen' },
   mail: { tiefe: 1, vw: 'mail' },
+  protokoll: { tiefe: 1, vw: 'protokoll' },
   // aus E-Mail bzw. Einladungslink, ohne Anmeldung
   einladung: { tiefe: 1, vw: 'einladung', schluessel: true },
   passwort: { tiefe: 1, vw: 'passwort', schluessel: true },

@@ -1287,6 +1287,78 @@ async function mailAnsicht() {
     navigation('mail'));
 }
 
+/* ---------- Admin: Protokoll (storage/protokoll/JJJJ-MM.log) ---------- */
+
+const P_GRUPPEN = {
+  Anmeldung: { anmeldung: 'Angemeldet', anmeldung_fehlgeschlagen: 'Anmeldung fehlgeschlagen', anmeldung_gesperrt: 'Anmeldung gesperrt', abmeldung: 'Abgemeldet' },
+  Passwort: { passwort_angefordert: 'Passwort-Link angefordert', link_geoeffnet: 'Link geöffnet', link_abgelehnt: 'Link abgelehnt', passwort_geaendert: 'Passwort geändert', passwort_fehlgeschlagen: 'Passwort nicht geändert' },
+  'E-Mail': { mail_gesendet: 'E-Mail an Mailserver übergeben', mail_fehler: 'E-Mail nicht gesendet', mailversand_eingestellt: 'E-Mail-Versand eingestellt' },
+  Alben: { album_angelegt: 'Album angelegt', album_geaendert: 'Album geändert', album_status: 'Albumstatus geändert', album_geloescht: 'Album gelöscht', foto_hochgeladen: 'Foto hochgeladen', foto_fehlgeschlagen: 'Foto nicht hochgeladen', foto_geloescht: 'Foto gelöscht', reihenfolge_geaendert: 'Fotos umsortiert' },
+  Routen: { route_angelegt: 'Route angelegt', route_geaendert: 'Route geändert', route_status: 'Routenstatus geändert', route_geloescht: 'Route gelöscht' },
+  Freigaben: { freigabe_angelegt: 'Freigabelink angelegt', freigabe_geaendert: 'Freigabelink geändert', freigabe_erneuert: 'Freigabelink neu erzeugt', freigabe_geloescht: 'Freigabelink gelöscht' },
+  Konten: { einladung_erstellt: 'Einladung erstellt', einladung_zurueckgezogen: 'Einladung zurückgezogen', einladung_angenommen: 'Einladung angenommen', einladung_fehlgeschlagen: 'Einladung nicht angenommen', konto_geaendert: 'Konto geändert', konto_geloescht: 'Konto gelöscht', konto_wiederhergestellt: 'Konto wiederhergestellt', konto_entfernt: 'Konto endgültig entfernt', benachrichtigung_geaendert: 'Benachrichtigungen geändert', push_angemeldet: 'Mitteilungen auf Gerät aktiviert', push_abgemeldet: 'Mitteilungen auf Gerät beendet' },
+  System: { infoseite_geaendert: 'Infoseite geändert', eingerichtet: 'Verwaltung eingerichtet', serverfehler: 'Serverfehler' },
+};
+const P_NAME = Object.assign({}, ...Object.values(P_GRUPPEN));
+const P_FEHLER = new Set(['anmeldung_fehlgeschlagen', 'anmeldung_gesperrt', 'link_abgelehnt', 'passwort_fehlgeschlagen', 'mail_fehler', 'foto_fehlgeschlagen', 'einladung_fehlgeschlagen', 'serverfehler']);
+P_GRUPPEN['Nur Fehler'] = Object.fromEntries([...P_FEHLER].map(k => [k, P_NAME[k]]));
+const P_FELD = { grund: 'Grund', ergebnis: 'Ergebnis', zweck: 'Zweck', an: 'An', adresse: 'Eingegeben', antwort: 'Antwort des Mailservers', mailId: 'Message-ID', titel: 'Titel', album: 'Album-Nr.', foto: 'Foto-Nr.', fotos: 'Fotos', route: 'Route-Nr.', stopps: 'Stopps', von: 'Vorher', zu: 'Jetzt', felder: 'Geändert', weg: 'Weg', offeneLinks: 'Gültige Links', gueltigMinuten: 'Gültig (Minuten)', betrifft: 'Betrifft Konto', betrifftName: 'Betrifft', freigabe: 'Freigabe', alben: 'Alben', aktiv: 'Aktiv', seite: 'Seite', fuer: 'Für', tage: 'Gültig (Tage)', vorgang: 'Vorgang', minuten: 'Minuten', server: 'Server', port: 'Port', dienst: 'Dienst', stelle: 'Stelle', aktion: 'Aktion', konto: 'Konto-Nr.', status: 'Status', kontoBekannt: 'Konto vorhanden', passwortNeu: 'Neues Passwort', endgueltigInTagen: 'Endgültig in Tagen' };
+const pWert = v => (v === true ? 'ja' : v === false ? 'nein' : Array.isArray(v) ? v.join(', ') : STATUS_NAME[v] || String(v));
+
+async function protokollAnsicht() {
+  if (!istAdmin()) { seite(h('div', { class: 'login' }, h('p', { text: 'Nur für den Admin.' }))); return; }
+  let vorgang = '', eintraege = [], mehr = false, tage = 90;
+  const gruppe = h('select', { 'aria-label': 'Bereich', onchange: () => neu() }, h('option', { value: '', text: 'Alles' }), ...Object.keys(P_GRUPPEN).map(g => h('option', { value: g, text: g })));
+  const konto = h('select', { 'aria-label': 'Konto', onchange: () => neu() }, h('option', { value: '', text: 'Alle Konten' }));
+  const liste = h('div', { class: 'prot-liste' });
+  const spur = h('div', { class: 'prot-spur', hidden: true }, h('span', { text: 'Nur ein Vorgang' }), h('button', { type: 'button', class: 'link', text: 'Alles zeigen', onclick: () => { vorgang = ''; neu(); } }));
+  const weiter = h('button', { type: 'button', class: 'knopf fertig', text: 'Ältere laden', hidden: true, onclick: e => ringTat(e.currentTarget, () => laden(true), { danach: zeichnen }) });
+  const laden = async anhaengen => {
+    const query = { ereignisse: gruppe.value && !vorgang ? Object.keys(P_GRUPPEN[gruppe.value]).join() : '', konto: vorgang ? '' : konto.value, vorgang, vor: anhaengen && eintraege.length ? eintraege[eintraege.length - 1].zeit : '' };
+    const r = await api('protokoll', { query });
+    eintraege = anhaengen ? [...eintraege, ...r.eintraege] : r.eintraege;
+    mehr = r.mehr; tage = r.tage;
+    if (konto.options.length === 1) konto.append(...r.konten.map(k => h('option', { value: String(k.id), text: k.nick })));
+  };
+  const zeichnen = () => {
+    spur.hidden = !vorgang;
+    weiter.hidden = !mehr;
+    liste.replaceChildren();
+    if (!eintraege.length) liste.append(h('p', { class: 'hinweis', text: 'Keine Einträge.' }));
+    let tag = '';
+    // mehrere gleiche Ereignisse direkt hintereinander (z. B. hochgeladene Fotos) zu einer Zeile zusammenfassen
+    const bloecke = [];
+    for (const e of eintraege) {
+      const b = bloecke[bloecke.length - 1];
+      if (b && ['foto_hochgeladen', 'foto_geloescht'].includes(e.ereignis) && b[0].ereignis === e.ereignis && b[0].konto === e.konto && b[0].album === e.album && b[0].zeit.slice(0, 10) === e.zeit.slice(0, 10)) b.push(e); else bloecke.push([e]);
+    }
+    for (const b of bloecke) {
+      const e = b[0], t = e.zeit.slice(0, 10);
+      if (t !== tag) { tag = t; liste.append(h('h2', { class: 'label', text: new Date(`${t}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) })); }
+      const { zeit, ereignis, name, ...rest } = e;
+      if (b.length > 1) delete rest.foto;
+      const zusatz = [name || rest.adresse, rest.titel || rest.freigabe || rest.betrifftName || rest.seite, rest.zweck, rest.von && rest.zu ? `${pWert(rest.von)} → ${pWert(rest.zu)}` : rest.felder && pWert(rest.felder), rest.grund || rest.ergebnis].filter(Boolean).join(' · ');
+      const huelle = h('div', { class: 'prot-mehr', hidden: true }, h('div', { class: 'prot-felder' },
+        h('dl', {}, h('dt', { text: 'Zeit' }), h('dd', { class: 'zahl', text: zeit.slice(11, 23) }), ...Object.entries(rest).flatMap(([k, v]) => [h('dt', { text: P_FELD[k] || (BENACHRICHTIGUNGEN.find(x => x[0] === k) || [])[1] || k }), h('dd', { text: pWert(v) })])),
+        rest.vorgang && !vorgang ? h('button', { type: 'button', class: 'link', text: 'Ganzen Vorgang zeigen', onclick: () => { vorgang = rest.vorgang; neu(); } }) : null));
+      const k = h('button', { type: 'button', class: `prot-zeile${P_FEHLER.has(ereignis) ? ' fehler' : ''}`, 'aria-expanded': 'false', onclick: () => {
+        const auf = k.getAttribute('aria-expanded') !== 'true';
+        k.setAttribute('aria-expanded', String(auf));
+        klappen(huelle, auf);
+      } }, h('span', { class: 'prot-zeit zahl', text: zeit.slice(11, 19) }), h('span', { class: 'mitte' }, h('span', { class: 'titel', text: `${b.length > 1 ? `${b.length} × ` : ''}${P_NAME[ereignis] || ereignis}` }), zusatz ? h('span', { class: 'unter', text: zusatz }) : null));
+      liste.append(h('div', { class: 'prot-eintrag' }, k, huelle));
+    }
+    fuss.textContent = `Einträge werden nach ${tage} Tagen gelöscht. Datei auf dem Server: storage/protokoll/${new Date().toISOString().slice(0, 7)}.log, neueste Zeile unten.`;
+  };
+  const fuss = h('p', { class: 'hinweis' });
+  const neu = async () => { try { await laden(false); zeichnen(); } catch (err) { meldung(err.message, 'fehler'); } };
+  seite(
+    h('header', { class: 'vw-kopf' }, h('div', { class: 'kopfzeile' }, h('h1', { text: 'Protokoll' }), ringKnopf('Aktualisieren', () => laden(false), { danach: zeichnen }))),
+    h('div', { class: 'formular prot' }, h('div', { class: 'zwei' }, gruppe, konto), spur, liste, weiter, fuss),
+    navigation('protokoll'));
+  neu();
+}
+
 /* ---------- Admin: Text einer Infoseite ---------- */
 
 const INFOSEITEN = { ueber: ['Über die App', 'ueberApp', 6000], impressum: ['Impressum', 'impressum', 12000], datenschutz: ['Datenschutz', 'datenschutz', 30000] };
@@ -1738,6 +1810,7 @@ async function zeigen(ziel, ansicht) {
     else if (s === 'nutzer') nutzerAnsicht(Number(ansicht.nr));
     else if (s === 'benachrichtigungen') benachrichtigungAnsicht();
     else if (s === 'mail') mailAnsicht();
+    else if (s === 'protokoll') protokollAnsicht();
     else if (s.startsWith('info-')) infoseiteAnsicht(s.slice(5));
     else listeAnsicht();
   } catch (err) {

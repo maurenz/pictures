@@ -93,6 +93,11 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   (`gesehen`, `gesehenAb`, per Besitzer-Token ohne Sitzung), sonst localStorage. Markierung: Klasse `ungesehen`
   (`neuMarkieren()`); `sw.js` im Webroot zeigt Mitteilungen und setzt die Zahl am Symbol. Admin darf bestehende
   Alben/Routen bearbeiten, aber keine anlegen; Kontodetail `#/einstellungen/nutzer/<id>` (`konto_aendern`).
+- Protokoll (`website/admin/protokoll.php`, `storage/protokoll/JJJJ-MM.log`, eine JSON-Zeile je Ereignis, sofort geschrieben): `protokoll('ereignis',
+  [...], $konto)` nach jeder neuen Änderungsaktion aufrufen, `protokoll_bei_fehler()` davor, wenn auch das Scheitern zählt; Bezeichnung in
+  `P_GRUPPEN` (`verwaltung.js`) ergänzen. Nie Passwörter, Schlüssel, Links, IP-Adressen oder volle E-Mail-Adressen; keine regelmäßigen
+  Zustandsmeldungen. Aufbewahrung 90 Tage. `vorgang()` verbindet alle Schritte eines Einmal-Links. Ansicht nur für den Admin: `#/einstellungen/protokoll`.
+- „Passwort vergessen“: jeder Link gilt 60 Minuten und einmal; weder ein neuer noch ein benutzter Link macht andere ungültig (so gewünscht).
 - Sicherheit: Prüfbericht und Regeln in `docs/SICHERHEIT.md` (Push nur an bekannte Dienste, Basisadresse fest,
   HTTPS erzwungen, Hilfsdateien gesperrt). Neue Mail-Betreffs immer über `mime_kopf()`.
 - Scrollen am Handy (< 960px): das Dokument scrollt nie (`body` fest), jede `.ansicht` scrollt in sich; Kopf und Leiste
