@@ -192,10 +192,12 @@ function konten_aufraeumen(): void
     $ordner = mit_db(function (array &$db) use ($weg) {
         $alben = array_values(array_map(fn($a) => (int) $a['nr'], array_filter($db['alben'], fn($a) => in_array((int) ($a['nutzer'] ?? 0), $weg, true))));
         $db['alben'] = array_values(array_filter($db['alben'], fn($a) => !in_array((int) $a['nr'], $alben, true)));
+        $reisen = array_values(array_map(fn($r) => (int) $r['nr'], array_filter($db['reisen'], fn($r) => in_array((int) ($r['nutzer'] ?? 0), $weg, true))));
         $db['reisen'] = array_values(array_filter($db['reisen'], fn($r) => !in_array((int) ($r['nutzer'] ?? 0), $weg, true)));
         $db['freigaben'] = array_values(array_filter($db['freigaben'], fn($f) => !in_array((int) ($f['nutzer'] ?? 0), $weg, true)));
         foreach ($db['freigaben'] as &$f) {
             $f['alben'] = array_values(array_filter($f['alben'] ?? [], fn($x) => !in_array((int) $x, $alben, true)));
+            $f['reisen'] = array_values(array_filter($f['reisen'] ?? [], fn($x) => !in_array((int) $x, $reisen, true)));
         }
         unset($f);
         foreach ($db['reisen'] as &$r) {

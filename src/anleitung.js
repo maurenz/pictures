@@ -47,17 +47,17 @@ const KAPITEL = [
     ['neu-route', 'Neue Route', ['Orangen Kameraknopf antippen, „Neue Route“ wählen', 'Titel eintragen, Stopps mit Ort und Datum hinzufügen', '„Route speichern“ nicht vergessen']],
     ['stopp-karte', 'Stopp', ['Datum, Verkehrsmittel und Album zuordnen', 'Sprechblase: Notiz hinzufügen', 'Kreuz gedrückt halten: Stopp entfernen']],
     ['stopp-sortieren', 'Reihenfolge', ['Nummer gedrückt halten', 'Dann nach oben oder unten ziehen']],
-    ['route-status', 'Status', ['1 Entwurf: noch nicht veröffentlicht', '2 Online: für alle auf der Website sichtbar', { t: 'Mit Link: für alle mit Link auch ohne Login für 7 Tage sichtbar. Wird später eingearbeitet.', ...FREIGABE }]],
+    ['route-status', 'Status', ['1 Entwurf: noch nicht veröffentlicht', { t: '2 Mit Link: für alle mit Link auch ohne Login sichtbar. Die Begrenzung auf 7 Tage wird später eingearbeitet.', ...FREIGABE }, '3 Online: für alle auf der Website sichtbar']],
   ]],
   ['Teilen und Freigabe', [
     ['teilen-foto', 'Ein Foto teilen', ['Album öffnen, Symbol oben rechts antippen', 'Der Link führt direkt zu diesem Foto']],
     ['teilen-zeile', 'Album oder Route teilen', ['Einstellungen, Alben oder Routen', 'Zeile nach links wischen, dann „Teilen“']],
-    ['freigabe-neu', 'Freigabe: eigener Link', ['Für Alben mit dem Status „Mit Link“', 'Wer den Link hat, sieht sie auch ohne Login', 'Einstellungen, Freigaben, „+ Neuer Link“']],
-    ['freigabe-tabelle', 'Freigabe: Alben zuordnen', ['1 Haken setzen: Album gehört zum Link', '2 „Kopieren“ und den Link verschicken', '„Aktiv“ ausschalten: Link geht nicht mehr', '„Neu erzeugen“: neuer Link, der alte wird ungültig']],
+    ['freigabe-neu', 'Freigabe: eigener Link', ['Für Alben und Routen mit dem Status „Mit Link“', 'Wer den Link hat, sieht sie auch ohne Login', 'Einstellungen, Freigaben, „+ Neuer Link“']],
+    ['freigabe-tabelle', 'Freigabe: Alben und Routen zuordnen', ['1 Haken setzen: Album oder Route gehört zum Link', '2 „Kopieren“ und den Link verschicken', '„Aktiv“ ausschalten: Link geht nicht mehr', '„Neu erzeugen“: neuer Link, der alte wird ungültig', '„Löschen“ gedrückt halten: Link entfernen']],
   ]],
   ['Löschen', [
     ['loeschen-album', 'Album', ['Einstellungen, Alben, Album öffnen', 'Ganz unten „Album löschen“ gedrückt halten, bis der Balken voll ist', 'Danach sechs Sekunden lang „Rückgängig“']],
-    ['loeschen-route', 'Route', ['Einstellungen, Routen, Zeile nach links wischen', '„Löschen“ gedrückt halten, bis der Balken voll ist', 'Danach sechs Sekunden lang „Rückgängig“']],
+    ['loeschen-route', 'Route', ['Einstellungen, Routen, Route öffnen', 'Ganz unten „Route löschen“ gedrückt halten, bis der Balken voll ist', 'Danach sechs Sekunden lang „Rückgängig“']],
   ]],
   ['Konto und Mitteilungen', [
     ['konto-nickname', 'Konto', ['Einstellungen, Konto', 'Nickname, E-Mail und Passwort ändern']],
@@ -66,7 +66,8 @@ const KAPITEL = [
   ]],
   ['Für den Admin', [
     ['admin-einladen', 'Einladen', ['Einstellungen, Konten und Einladungen', 'Link erstellen und verschicken']],
-    ['admin-konten', 'Konten', ['Antippen: Konto bearbeiten', 'Nach links wischen, „Löschen“ gedrückt halten', 'Noch 7 Tage wiederherstellbar']],
+    ['admin-konten', 'Konten', ['Einstellungen, Konten und Einladungen', 'Konto antippen: bearbeiten']],
+    ['admin-konto-loeschen', 'Konto löschen', ['Konto öffnen, ganz unten „Konto löschen“ gedrückt halten', 'Danach 7 Tage lang in der Liste wiederherstellbar']],
     ['admin-infoseite', 'Infoseiten', ['Einstellungen, zum Beispiel „Über die App“', 'Oben rechts „Bearbeiten“ antippen']],
   ], 'admin'],
 ];
@@ -96,7 +97,7 @@ function geste(g) {
       + (g.pf ? `<path class="g-winkel" d="M${n(g.x - 3.5 * g.pf)} ${n(g.y - 7)}l${7 * g.pf} 7l${-7 * g.pf} 7"/>` : '');
   }
   if (g.t === 'ziel') {
-    const form = `x="${g.l}" y="${g.o}" width="${g.w}" height="${g.h}" rx="${Math.min(g.rx || 12, g.h / 2)}"`;
+    const form = `x="${g.l}" y="${g.o}" width="${g.w}" height="${g.h}" rx="${g.rx}"`;
     return `<rect class="g-ziel" ${form}/><rect class="g-welle g-eckig" ${form}/>`;
   }
   if (g.t === 'halten') return `<circle class="g-punkt" cx="${g.x}" cy="${g.y}" r="12"/>${haltering(g.x, g.y, 22, 0.12, 0.8)}`;
@@ -123,8 +124,12 @@ function bewegen(figur, phasen) {
     }
     const rahmen = (vorn, mitte, hinten) => [{ offset: 0, ...vorn }, ...mitte, { offset: 1, ...hinten }];
     for (const el of gr.querySelectorAll('.g-welle')) {
-      const klein = { transform: 'scale(1)', opacity: 0 }, gross = { transform: `scale(${el.classList.contains('g-eckig') ? 1.12 : 1.5})`, opacity: 0 };
-      los(el, rahmen(klein, [{ offset: o(0.14), ...klein }, { offset: o(0.18), transform: 'scale(1)', opacity: 0.9 }, { offset: o(0.62), ...gross }], gross));
+      const z = k => Number(el.getAttribute(k)), W = 9;
+      const form = d => (el.classList.contains('g-eckig')
+        ? { x: `${z('x') - d}px`, y: `${z('y') - d}px`, width: `${z('width') + 2 * d}px`, height: `${z('height') + 2 * d}px`, rx: `${z('rx') + d}px` }
+        : { r: `${z('r') + d}px` });
+      const klein = { ...form(0), opacity: 0 }, gross = { ...form(W), opacity: 0 };
+      los(el, rahmen(klein, [{ offset: o(0.14), ...klein }, { offset: o(0.18), ...form(0), opacity: 0.9 }, { offset: o(0.62), ...gross }], gross));
     }
     for (const el of gr.querySelectorAll('.g-halten')) {
       const leer = { strokeDashoffset: 100 }, voll = { strokeDashoffset: 0 };

@@ -35,9 +35,9 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
    GD neu (entfernt dabei sicher alle Metadaten inkl. GPS) und erzeugt `NNN-<größe>.webp` in den Stufen
    4096 (nur Zoom), 2560, 1600, 800, 400. Die Website nutzt bis 2560 per `srcset`; 4096 wird erst beim Zoomen
    geladen (`zoomBildLaden`). Ältere Fotos haben keine 4096-Stufe – das ist in Ordnung.
-5. **Sichtbarkeit pro Album:** `entwurf` (nirgends), `link` (nur über Freigaben), `online` (öffentlich).
-   Freigaben (`db.freigaben[]`: `id`, `token`, `name`, `alben[]`, `aktiv`; Verwaltung als Tabelle: Spalte je Link,
-   Zeile je „Mit Link“-Album) sind geheime Links `/?f=<token>` zur
+5. **Sichtbarkeit pro Album und Route:** `entwurf` (nirgends), `link` (nur über Freigaben), `online` (öffentlich).
+   Freigaben (`db.freigaben[]`: `id`, `token`, `name`, `alben[]`, `reisen[]`, `aktiv`; Verwaltung als Tabelle: Spalte je Link,
+   Zeile je Album und Route mit Status „Mit Link“) sind geheime Links `/?f=<token>` zur
    ganzen Website plus den gewählten `link`-Alben. Der Schlüssel hat 128 Bit; die Website merkt ihn im
    `localStorage`. Erneuern/Deaktivieren/Löschen entfernt die Datei `data/f/<token>.json` → alter Link liefert 404.
    Bilddateien selbst sind nicht geschützt (wer die Adresse kennt, kann sie laden) – das ist so gewollt.
@@ -52,7 +52,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
    `farben_nachtragen`) wird weiter berechnet und steht für spätere Ideen bereit.
 8. **Zeitliche Ordnung** im selben Monat: kürzeste Reiseroute (`beste_folge` in PHP und `besteFolge` in JS –
    beide gleich halten).
-9. **Reisen** (`db.reisen[]`: `nr`, `titel`, `text`, `status` entwurf|online, `stopps[]` mit `ort`, `datum`
+9. **Reisen** (`db.reisen[]`: `nr`, `titel`, `text`, `status` entwurf|link|online, `stopps[]` mit `ort`, `datum`
    JJJJ-MM-TT, `verkehr`, `notiz`, `album` nr|null). Export nur Online-Reisen (Besitzeransicht: alle); ein
    verknüpftes Album erscheint nur, wenn es im selben Export sichtbar ist (`reise_oeffentlich`). Geplant = erstes
    Datum in der Zukunft (wird im Browser berechnet). Album löschen löst Verknüpfungen, Stopps bleiben.
@@ -85,7 +85,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Konto löschen = `geloescht` setzen (Login gesperrt, Inhalte im Export ausgeblendet); `konten_aufraeumen()`
   entfernt nach `LOESCH_TAGE` Konto, Alben (mit `media/<nr>`), Routen, Freigaben. Kurzlinks `domain/<schlüssel>`
   (Rewrite in `.htaccess` → `index.html`, `start()` fragt `schluessel_art` und leitet auf `#/einstellungen/...`).
-  Verwaltungslisten: `wischZeile()` (nach links wischen → Aktionen dahinter, ohne `loeschen` federt sie zurück).
+  Verwaltungslisten: `wischZeile()` (nach links wischen → „Teilen“ dahinter, nur Alben und Routen).
 - Benachrichtigungen (`website/admin/mitteilungen.php`): `sichtbarSeit` wird beim Schreiben gestempelt, sobald ein
   Album online + mit Fotos ist; gemeldet wird `MELDEN_NACH` Sekunden nach dem letzten Foto (`fotosZeit`), lazy über
   `aktion=puls` (Website ruft es beim Öffnen auf; Cronjob empfohlen). Web-Push ohne Bibliothek (RFC 8291 aes128gcm,
@@ -103,7 +103,7 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 - Scrollen am Handy (< 960px): das Dokument scrollt nie (`body` fest), jede `.ansicht` scrollt in sich; Kopf und Leiste
   hängen so nicht am Dokument-Scroll (iOS verschob sie sonst mitten in die Seite). Am Desktop scrollt das Dokument.
 - Teilen: `teilen()` in `app.js` (Web Share, sonst Link kopieren), Wischen in den Listen über `window.Pictures.teilen`. Geteilt wird immer
-  die Adresse ohne Kontoschlüssel; Alben „Mit Link“ mit dem Freigabelink (`?f=`).
+  die Adresse ohne Kontoschlüssel; Alben und Routen „Mit Link“ mit dem Freigabelink (`?f=`).
 - „Neu“ ist für ein Konto nur (`ungesehen_fuer`): online, von anderen, nach der Registrierung, noch nicht geöffnet. Danach richten sich Zahl,
   orange Markierung und Versand. Beim Admin zählen seine privaten Konten als eigene (`eigeneKonten`, wählbar unter Benachrichtigungen).
   Ein Push-Abo gehört dem angemeldeten Konto (`pushZuordnen`, `pushTrennen`).
@@ -113,7 +113,13 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   `mitAuge` (Passwort zeigen, solange gedrückt; `feld()` setzt es bei jedem Passwortfeld), `teilStrecke` (Route zeichnet sich).
 - Anleitungsbilder: Gesten in `tools/anleitung/bilder.py` (`ziel`, `tipp`, `halten`, `zug`, `bogen`, `zwei`, `mitte`, `nr`); `p` = Reihenfolge, wenn
   mehrere Gesten nacheinander laufen, `b` = zweites Bild zur zweiten Geste. Ringe umrahmen das Ziel, der gefüllte Punkt ist der Finger.
-- Alben werden nur in ihrem Editor gelöscht, nicht in der Liste. Fotos sortieren: am Griff sofort, sonst nach einer Sekunde Halten.
+- Alben, Routen und Konten werden nur ganz unten in ihrem Editor gelöscht (`loeschBalken()`), nie in der Liste. Freigabelinks und Einladungen haben keinen Editor: kleiner Löschbalken direkt am Eintrag.
+- Anleitungsbilder: Rahmen nur über `ziel((seite, selektor))` in `tools/anleitung/bilder.py`. Form und Rundung kommen aus dem Element, Abstand überall `ABSTAND`; `inhalt=True` für Ziele ohne sichtbare Fläche. Nie von Hand vermessen.
+- Fotos sortieren: am Griff sofort, sonst nach einer Sekunde Halten.
+- Speichern in den Editoren: nur geänderte Felder senden (`nurGeaendert`), der Server ändert bei vorhandenen Alben/Routen nur, was im Aufruf steht. Nie den
+  ganzen Datensatz senden: ein zweites Gerät mit altem Stand setzte sonst den Status zurück. `api('daten')` wartet auf laufende Speicherungen (`SPEICHERT`);
+  beim Wechsel in den Hintergrund wird sofort gesichert, bei der Rückkehr der offene Editor aufgefrischt.
+- Protokollsuche: Server durchsucht alle Werte (`protokoll_passt`), die Oberfläche schickt zu jedem Wort die passenden Ereignis- und Statuskürzel mit.
 - Löschen: immer gedrückt halten. Alben, Routen und Fotos verschwinden sofort aus der Anzeige (`AUSSTEHEND`, `ohneAusstehende`), an den Server
   geht es erst nach sechs Sekunden „Rückgängig“ oder beim Verlassen der Seite (`rueckgaengig`, `jetztAusfuehren`, `keepalive`).
 - Unterseiten: die Elternseite bleibt beim Tiefergehen unsichtbar darunter (`el.darunter`) und weicht beim Zurückwischen mit (`seiteEinrichten`).

@@ -120,7 +120,7 @@ Die Verwaltung steckt in den **Einstellungen** der Website (Personensymbol unten
 
 Unter **Routen** (Einstellungen) legst du geplante oder vergangene Reisen an:
 
-- **Titel**, optional ein kurzer **Text**, **Status** Entwurf oder Online. Online heißt: auf der Website sichtbar, auch wenn die Reise erst geplant ist.
+- **Titel**, optional ein kurzer **Text**, **Status** Entwurf, Mit Link oder Online. „Mit Link“ heißt: nur über einen Link unter **Freigaben** sichtbar, der diese Route enthält. Online heißt: auf der Website sichtbar, auch wenn die Reise erst geplant ist.
 - **Stopps** in der Reihenfolge der Route: Ort (Suche wie bei Alben), ein Datum, wie ihr angereist seid, optional ein **Album** mit den Fotos dieses Stopps und eine **Notiz**. Stopps ohne Album erscheinen auf der Website als Textblatt.
 - Mit ↑ und ↓ sortierst du die Stopps um. **Reise speichern** nicht vergessen.
 
@@ -146,15 +146,15 @@ Admin → Einstellungen → **Konten und Einladungen** → optional Nickname vor
 
 ### Konten löschen
 
-In der Kontenliste ein Konto nach links wischen → **Löschen** gedrückt halten. Ab sofort ist keine Anmeldung mehr möglich und die Inhalte der Person sind unsichtbar. 7 Tage lang zeigt die Liste das Konto durchgestrichen mit **Wiederherstellen**; danach werden Konto, Alben samt Fotos, Routen und Freigaben endgültig entfernt. Das Admin-Konto steht immer oben und lässt sich nicht löschen.
+In der Kontenliste das Konto öffnen und ganz unten **Konto löschen** gedrückt halten. Ab sofort ist keine Anmeldung mehr möglich und die Inhalte der Person sind unsichtbar. 7 Tage lang zeigt die Liste das Konto durchgestrichen mit **Wiederherstellen**; danach werden Konto, Alben samt Fotos, Routen und Freigaben endgültig entfernt. Das Admin-Konto steht immer oben und lässt sich nicht löschen.
 
 ### Der Admin liest nur
 
-Das Admin-Konto legt keine Alben oder Routen an und ändert keine. Es sieht alle Inhalte (Alben öffnen sich als Vorschau) und kann Freigabelinks für alle Alben verwalten.
+Das Admin-Konto legt keine Alben oder Routen an und ändert keine. Es sieht alle Inhalte (Alben öffnen sich als Vorschau) und kann Freigabelinks für alle Alben und Routen verwalten.
 
 ### Protokoll
 
-Unter **Einstellungen → Protokoll** (nur Admin) stehen alle Ereignisse, das neueste oben: Anmeldungen, jeder Schritt von „Passwort vergessen“, E-Mails, Änderungen an Alben, Routen, Freigaben und Konten sowie Fehler. **Aktualisieren** holt den neuesten Stand. Ein Eintrag zeigt nach dem Antippen alle Angaben, **Ganzen Vorgang zeigen** alle Schritte zu einem Link.
+Unter **Einstellungen → Protokoll** (nur Admin) stehen alle Ereignisse, das neueste oben: Anmeldungen, jeder Schritt von „Passwort vergessen“, E-Mails, Änderungen an Alben, Routen, Freigaben und Konten sowie Fehler. **Aktualisieren** holt den neuesten Stand. Das **Suchfeld** oben durchsucht alle Angaben aller Einträge, auch Zeit und Datum (z. B. `26.12.`); mehrere Wörter müssen alle vorkommen. Ein Eintrag zeigt nach dem Antippen alle Angaben, **Ganzen Vorgang zeigen** alle Schritte zu einem Link.
 
 Dieselben Zeilen liegen auf dem Server in `storage/protokoll/JJJJ-MM.log`, dort steht das neueste unten. Jedes Ereignis wird sofort geschrieben und nach 90 Tagen gelöscht. Passwörter, Links und IP-Adressen werden nicht festgehalten, E-Mail-Adressen nur angedeutet.
 
@@ -162,7 +162,7 @@ Dieselben Zeilen liegen auf dem Server in `storage/protokoll/JJJJ-MM.log`, dort 
 
 ### Alben und Routen löschen
 
-Ein Album löschst du nur in seinem Editor: ganz unten **Album löschen** gedrückt halten, bis der Balken voll ist. Eine Route löschst du genauso in ihrem Editor oder in der Liste: Zeile nach links wischen und **Löschen** gedrückt halten. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.
+Alben und Routen löschst du nur in ihrem Editor: ganz unten **Album löschen** oder **Route löschen** gedrückt halten, bis der Balken voll ist. In den Listen führt Wischen nach links nur zu **Teilen**. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.
 
 ### Nickname und Personenauswahl
 

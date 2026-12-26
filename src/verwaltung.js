@@ -31,16 +31,13 @@ document.addEventListener('touchstart', e => {
 
 const HALTEN = 1400; // so lange muss „Löschen“ gedrückt bleiben
 
-/* aktionen: { teilen: {label, tat}, loeschen: {label, frage, tat} }; ohne beide lässt sich die Zeile nur ein Stück
-   ziehen und federt zurück. Löschen: gedrückt halten, der Balken wächst über die Zeile und füllt sich von links rot. */
-function wischZeile(zeile, { teilen = null, loeschen = null }) {
-  const gesperrt = !teilen && !loeschen;
-  const kT = teilen && h('button', { type: 'button', class: 'wisch-knopf teilen', 'aria-label': teilen.label, onclick: () => { zu(); teilen.tat(); } }, h('span', { icon: 'teilen' }), h('span', { text: 'Teilen' }));
-  const kL = loeschen && h('button', { type: 'button', class: 'wisch-knopf loeschen', 'aria-label': `${loeschen.label}, gedrückt halten` });
-  const knoepfe = h('div', { class: 'wisch-knoepfe' }, kT, kL);
+/* Zeile einer Liste: nach links wischen, dahinter liegt „Teilen“. Gelöscht wird überall nur auf der Seite selbst, ganz unten. */
+function wischZeile(zeile, { label, tat }) {
+  const knoepfe = h('div', { class: 'wisch-knoepfe' },
+    h('button', { type: 'button', class: 'wisch-knopf teilen', 'aria-label': label, onclick: () => { zu(); tat(); } }, h('span', { icon: 'teilen' }), h('span', { text: 'Teilen' })));
   const wrap = h('div', { class: 'wisch' }, knoepfe, zeile);
-  const BREITE = 92 * [kT, kL].filter(Boolean).length;
-  let start = null, offen = false, aktiv = false, gewischt = false, haelt = false, t = null;
+  const BREITE = 92;
+  let start = null, offen = false, aktiv = false, gewischt = false, t = null;
   const f = feder(x => {
     zeile.style.transform = Math.abs(x) > 0.05 ? `translateX(${x.toFixed(1)}px)` : '';
     knoepfe.style.width = `${Math.max(BREITE, -x)}px`;
@@ -48,13 +45,12 @@ function wischZeile(zeile, { teilen = null, loeschen = null }) {
   knoepfe.style.width = `${BREITE}px`;
   const zu = (v = 0) => { offen = false; wrap.classList.remove('offen'); f.nach(0, { k: 300, z: 0.72, v }); if (WISCH_ZU === zu) WISCH_ZU = null; };
   wrap.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || haelt) { start = null; return; }
+    if (e.touches.length !== 1) { start = null; return; }
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY, basis: offen ? -BREITE : 0 };
     t = tempoMesser();
     aktiv = false;
   }, { passive: true });
   wrap.addEventListener('touchmove', e => {
-    if (haelt) { start = null; if (e.cancelable) e.preventDefault(); e.stopPropagation(); return; }
     if (!start) return;
     const x = e.touches[0].clientX - start.x, y = e.touches[0].clientY - start.y;
     if (!aktiv) {
@@ -67,7 +63,7 @@ function wischZeile(zeile, { teilen = null, loeschen = null }) {
     t.neu(e.touches[0].clientX);
     const ziel = Math.min(0, start.basis + x);
     // Gummiband: über die Knöpfe hinaus gibt die Zeile immer weniger nach
-    f.setze(gesperrt ? gummi(ziel, 60) : ziel < -BREITE ? -BREITE + gummi(ziel + BREITE, 110) : ziel);
+    f.setze(ziel < -BREITE ? -BREITE + gummi(ziel + BREITE, 110) : ziel);
     if (e.cancelable) e.preventDefault();
     e.stopPropagation();
   }, { passive: false });
@@ -78,54 +74,14 @@ function wischZeile(zeile, { teilen = null, loeschen = null }) {
     if (!war) return;
     gewischt = true;
     setTimeout(() => { gewischt = false; }, 350);
-    if (!gesperrt && v < 350 && (f.x < (war0 ? 46 - BREITE : -46) || v < -350)) { offen = true; wrap.classList.add('offen'); f.nach(-BREITE, { k: 300, z: 0.62, v }); WISCH_ZU = zu; }
+    if (v < 350 && (f.x < (war0 ? 46 - BREITE : -46) || v < -350)) { offen = true; wrap.classList.add('offen'); f.nach(-BREITE, { k: 300, z: 0.62, v }); WISCH_ZU = zu; }
     else zu(v);
   };
   wrap.addEventListener('touchend', ende);
   wrap.addEventListener('touchcancel', ende);
   // Antippen nach dem Wischen oder bei offener Zeile: nur schließen
   zeile.addEventListener('click', e => { if (offen || gewischt) { e.preventDefault(); e.stopPropagation(); if (offen) zu(); } }, true);
-  if (kL) {
-    const balken = halteBalken(kL, () => [h('span', { icon: 'muell' }), h('span', { class: 'kurz', text: 'Löschen' }), h('span', { class: 'lang', text: 'Zum Löschen halten' })]);
-    gedrueckt(kL, HALTEN, {
-      start() {
-        haelt = true;
-        knoepfe.classList.add('haelt');
-        balken.fuellen(HALTEN);
-        f.nach(-(wrap.offsetWidth - 26), { k: 260, z: 0.85 }); // links bleibt ein schmaler Streifen der Zeile stehen
-      },
-      abbruch(kurz) {
-        haelt = false;
-        balken.leeren();
-        if (kurz) meldung('Zum Löschen gedrückt halten.');
-        f.nach(-BREITE, { k: 300, z: 0.62 });
-        knoepfe.classList.remove('haelt');
-        setTimeout(() => { if (!haelt) balken.zurueck(); }, 260);
-      },
-      fertig() {
-        haelt = false;
-        if (WISCH_ZU === zu) WISCH_ZU = null;
-        wrap.zuruecksetzen = () => { knoepfe.classList.remove('haelt'); balken.zurueck(); offen = false; wrap.classList.remove('offen'); f.setze(0); };
-        loeschen.tat(wrap);
-      },
-    });
-    kL.addEventListener('click', e => { if (e.detail === 0 && confirm(loeschen.frage)) loeschen.tat(wrap); });
-  }
   return wrap;
-}
-
-/* Zeile einklappen: die Lücke schließt sich weich. Sie bleibt stehen, bis der Schritt nicht mehr rückgängig zu machen ist. */
-function zeileEin(wrap) {
-  wrap.style.height = `${wrap.offsetHeight}px`;
-  wrap.getBoundingClientRect();
-  wrap.classList.add('weg');
-}
-function zeileAus(wrap) {
-  if (wrap.zuruecksetzen) wrap.zuruecksetzen();
-  const voll = wrap.scrollHeight;
-  wrap.classList.remove('weg');
-  wrap.style.height = `${voll}px`;
-  setTimeout(() => { wrap.style.height = ''; }, 380);
 }
 
 /* Alben, Routen und Fotos verschwinden sofort aus der Anzeige, gelöscht wird erst nach Ablauf von „Rückgängig“.
@@ -147,33 +103,31 @@ function loeschenMitAusweg({ schluessel, text, senden, zurueck }) {
   });
 }
 
-/* art: 'album' oder 'reise' (heißt in der Oberfläche Route). wrap: Zeile in der Liste oder null (aus dem Editor) */
-function eintragLoeschen(art, x, wrap) {
+/* art: 'album' oder 'reise' (heißt in der Oberfläche Route). Aufruf aus dem Editor */
+function eintragLoeschen(art, x) {
   const feldName = art === 'album' ? 'alben' : 'reisen';
   const stelle = (STAND[feldName] || []).findIndex(e => e.nr === x.nr), eintrag = STAND[feldName][stelle] || x;
-  if (wrap) zeileEin(wrap);
   loeschenMitAusweg({
     schluessel: `${art}-${x.nr}`,
     text: `${art === 'album' ? 'Album' : 'Route'} „${x.titel}“ gelöscht`,
-    senden: async () => { await api(`${art}_loeschen`, { daten: { nr: x.nr }, bleibt: true }); if (wrap) wrap.remove(); },
+    senden: async () => { await api(`${art}_loeschen`, { daten: { nr: x.nr }, bleibt: true }); },
     zurueck: () => {
       if (!STAND[feldName].some(e => e.nr === x.nr)) STAND[feldName].splice(Math.max(0, stelle), 0, eintrag);
-      if (wrap && wrap.isConnected) zeileAus(wrap);
-      else if (AKTUELL && AKTUELL.seite === feldName) zeigen(ZIEL, AKTUELL);
+      if (AKTUELL && AKTUELL.seite === feldName) zeigen(ZIEL, AKTUELL);
     },
   });
   STAND[feldName] = STAND[feldName].filter(e => e.nr !== x.nr);
 }
 
-/* „Löschen“ am Ende eines Editors: derselbe Balken, gedrückt halten */
-function loeschBalken(text, frage, tat) {
-  const k = h('button', { type: 'button', class: 'loesch-balken', 'aria-label': `${text}, gedrückt halten` });
-  const b = halteBalken(k, () => [h('span', { icon: 'muell' }), h('span', { text })]);
+/* Löschen, überall gleich: Balken ganz unten auf der Seite gedrückt halten, bis er rot gefüllt ist. klein: für Tabellen und Listen */
+function loeschBalken(text, frage, tat, { klein = false, label = text } = {}) {
+  const k = h('button', { type: 'button', class: `loesch-balken${klein ? ' klein' : ''}`, 'aria-label': `${label}, gedrückt halten` });
+  const b = halteBalken(k, () => [klein ? null : h('span', { icon: 'muell' }), h('span', { text })].filter(Boolean));
   b.leeren();
   gedrueckt(k, HALTEN, {
     start() { k.classList.add('haelt'); b.fuellen(HALTEN); },
-    abbruch(kurz) { k.classList.remove('haelt'); b.leeren(); if (kurz) meldung('Zum Löschen gedrückt halten.'); },
-    fertig() { k.classList.remove('haelt'); tat(); },
+    abbruch(kurz) { k.classList.remove('haelt'); b.leeren(); if (kurz) meldung(`Zum ${text === 'Zurückziehen' ? text : 'Löschen'} gedrückt halten.`); },
+    fertig() { k.classList.remove('haelt'); b.leeren(); tat(); },
   });
   k.addEventListener('click', e => { if (e.detail === 0 && confirm(frage)) tat(); });
   return k;
@@ -190,9 +144,12 @@ function albumTeilen(a) {
 }
 
 function routeTeilen(r) {
-  if (r.status !== 'online') { meldung('Die Route ist noch ein Entwurf. Zum Teilen auf „Online“ stellen.', 'fehler'); return; }
   if (!r.stopps.length) { meldung('Die Route hat noch keine Stopps.', 'fehler'); return; }
-  window.Pictures.teilen(r.titel, `#/reise/${r.nr}`);
+  if (r.status === 'online') { window.Pictures.teilen(r.titel, `#/reise/${r.nr}`); return; }
+  if (r.status !== 'link') { meldung('Die Route ist noch ein Entwurf. Zum Teilen auf „Online“ oder „Mit Link“ stellen.', 'fehler'); return; }
+  const links = (STAND.freigaben || []).filter(f => f.aktiv && (f.reisen || []).includes(r.nr));
+  if (links.length === 1) window.Pictures.teilen(r.titel, `#/reise/${r.nr}`, `?f=${links[0].token}`);
+  else meldung(links.length ? 'Die Route gehört zu mehreren Links. Unter „Freigaben“ den passenden kopieren.' : 'Die Route ist keinem aktiven Link zugeordnet. Unter „Freigaben“ den Haken setzen.', 'fehler');
 }
 
 /* ---------- Hilfen ---------- */
@@ -216,20 +173,28 @@ const pad = (n, l) => String(n).padStart(l, '0');
 let CSRF = '';
 let STAND = { alben: [], einstellungen: {} };
 let ungespeichert = false;
-let sofortSpeichern = null;
+let sofortSpeichern = null, darfAuffrischen = null;
 const nummerText = nr => { const n = STAND.nummern && STAND.nummern[nr]; return n ? pad(n, 2) : '–'; };
 
 class ApiFehler extends Error {
   constructor(text, code) { super(text); this.code = code; }
 }
 
+/* Laufende Speicherungen: neue Daten erst holen, wenn sie durch sind, sonst zeigt die nächste Seite den alten Stand */
+const SPEICHERT = new Set();
+/* nur Felder senden, die hier geändert wurden – sonst überschreibt ein Gerät mit altem Stand z. B. den Status */
+const nurGeaendert = (neu, basis, felder) => Object.fromEntries(felder.filter(k => !basis || JSON.stringify(neu[k] ?? null) !== JSON.stringify(basis[k] ?? null)).map(k => [k, neu[k]]));
+
 async function api(aktion, { daten, methode, query, bleibt = false } = {}) {
   const url = `admin/api.php?aktion=${aktion}${query ? `&${new URLSearchParams(query)}` : ''}`;
   const opt = { method: methode || (daten ? 'POST' : 'GET'), headers: { 'X-CSRF': CSRF }, credentials: 'same-origin', cache: 'no-store' };
   if (daten) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(daten); }
   if (bleibt) opt.keepalive = true; // läuft zu Ende, auch wenn die Seite gerade geschlossen wird
+  if (aktion === 'daten') while (SPEICHERT.size) await Promise.allSettled([...SPEICHERT]);
   let r;
-  try { r = await fetch(url, opt); } catch { throw new ApiFehler('Keine Verbindung zum Server.', 0); }
+  const lauf = fetch(url, opt);
+  if (['album_speichern', 'reise_speichern'].includes(aktion)) { SPEICHERT.add(lauf); lauf.catch(() => {}).finally(() => SPEICHERT.delete(lauf)); }
+  try { r = await lauf; } catch { throw new ApiFehler('Keine Verbindung zum Server.', 0); }
   let j = null;
   try { j = await r.json(); } catch { /* leer */ }
   if (!r.ok || !j || !j.ok) {
@@ -473,8 +438,7 @@ async function listeAnsicht() {
         h('span', { class: 'titel', text: a.titel }),
         h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) }));
-    // Alben lassen sich nur ganz unten in ihrem Editor löschen
-    const w = wischZeile(zeile, { teilen: { label: `Album „${a.titel}“ teilen`, tat: () => albumTeilen(a) } });
+    const w = wischZeile(zeile, { label: `Album „${a.titel}“ teilen`, tat: () => albumTeilen(a) });
     liste.append(w);
   }
   seite(
@@ -797,17 +761,21 @@ function albumAnsicht(nr) {
   const standZeigen = () => { standEl.textContent = a.nr ? `Album ${nummerText(a.nr)} · Gespeichert` : 'Neu'; };
   standZeigen();
   let laeufe = 0;
+  const FELDER = ['titel', 'ort', 'monat', 'jahr', 'text', 'status'];
+  let basis = vorhanden ? structuredClone(vorhanden) : null; // zuletzt gesendeter Stand
   const speichern = async () => {
     clearTimeout(timer);
     timer = null;
     ring.start('angaben');
     const lauf = ++laeufe; // während des Speicherns weitergetippt: der spätere Lauf meldet das Ergebnis
+    const davor = basis, daten = nurGeaendert(a, basis, FELDER);
+    if (a.nr) basis = { ...basis, ...structuredClone(daten) };
     try {
-      const r = await api('album_speichern', { daten: { nr: a.nr, titel: a.titel, ort: a.ort, monat: a.monat, jahr: a.jahr, text: a.text, status: a.status } });
+      const r = await api('album_speichern', { daten: { nr: a.nr, ...daten }, bleibt: true });
       const neu = !a.nr;
       const warOnline = vorhanden && vorhanden.status === 'online';
       syncStand(r.album);
-      if (!timer) ungespeichert = false;
+      if (!timer && AKTUELL === hier) ungespeichert = false;
       if (a.ort && !a.ort.regionen) regionenNachtragen();
       if (neu) return r.album.nr;
       try { STAND.nummern = (await api('daten')).nummern; } catch { /* egal */ }
@@ -815,9 +783,16 @@ function albumAnsicht(nr) {
       if (lauf === laeufe && !timer) ring.ende('angaben');
       if (r.album.status === 'online' && !warOnline && !r.album.fotos.length) meldung('Hinweis: Ohne Fotos erscheint das Album nicht auf der Website.');
       return true;
-    } catch (err) { standEl.textContent = 'Nicht gespeichert'; ring.ende('angaben', 'fehler'); if (!a.nr) throw err; meldung(err.message, 'fehler'); return false; }
+    } catch (err) {
+      if (davor) for (const k of Object.keys(daten)) basis[k] = davor[k]; // beim nächsten Speichern erneut senden
+      if (AKTUELL === hier) ungespeichert = true;
+      standEl.textContent = 'Nicht gespeichert'; ring.ende('angaben', 'fehler'); if (!a.nr) throw err;
+      meldung(AKTUELL === hier ? err.message : `Album „${a.titel}“ nicht gespeichert: ${err.message}`, 'fehler'); return false;
+    }
   };
-  sofortSpeichern = () => { if (ungespeichert && a.nr) speichern(); };
+  const hier = AKTUELL;
+  sofortSpeichern = () => { if (ungespeichert && a.nr && a.titel.trim()) speichern(); };
+  darfAuffrischen = () => !laeuft && !timer;
   const erstellenKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Erstellen', onclick: e => ringTat(e.currentTarget, speichern, { bleibt: true, pruefen: () => (a.titel.trim() ? '' : 'Bitte einen Titel eingeben.'), danach: nr0 => {
     const form = erstellenKnopf.querySelector('.rk');
     NEU_ERSTELLT = form && { nr: nr0, stelle: form.getBoundingClientRect() };
@@ -836,7 +811,7 @@ function albumAnsicht(nr) {
   const loeschKnopf = vorhanden ? loeschBalken('Album löschen', `Album „${a.titel}“ mit ${a.fotos.length} Fotos löschen?`, () => {
     clearTimeout(timer);
     ungespeichert = false;
-    eintragLoeschen('album', a, null);
+    eintragLoeschen('album', a);
     location.hash = '#/einstellungen/alben';
   }) : null;
 
@@ -938,7 +913,7 @@ function sortierbar(raster, fertig) {
   raster.addEventListener('pointercancel', ende);
 }
 
-/* ---------- Freigaben: geheime Links zur ganzen Website mit zusätzlichen Alben ---------- */
+/* ---------- Freigaben: geheime Links zur ganzen Website mit zusätzlichen Alben und Routen ---------- */
 
 function freigabeUrl(f) {
   const basis = location.href.replace(/[?#].*$/, '');
@@ -953,29 +928,32 @@ async function kopieren(text) {
 async function freigabenAnsicht() {
   try { const d = await api('daten'); STAND = d; } catch { /* mit vorhandenem Stand */ }
   const freigaben = STAND.freigaben || [];
+  const linkRouten = (STAND.reisen || []).filter(r => r.status === 'link').sort((a, b) => (reiseDaten(b)[0] || '9999').localeCompare(reiseDaten(a)[0] || '9999') || b.nr - a.nr);
   const linkAlben = STAND.alben.filter(a => a.status === 'link').sort((a, b) => (b.jahr - a.jahr) || (b.monat - a.monat));
 
   const speichern = async f => {
     try {
-      const r = await api('freigabe_speichern', { daten: { id: f.id, name: f.name, alben: f.alben, aktiv: f.aktiv } });
+      const r = await api('freigabe_speichern', { daten: { id: f.id, name: f.name, alben: f.alben, reisen: f.reisen || [], aktiv: f.aktiv } });
       Object.assign(f, r.freigabe);
       return true;
     } catch (err) { meldung(err.message, 'fehler'); return false; }
   };
   const neu = async () => {
-    const f = { id: '', name: `Link ${freigaben.length + 1}`, alben: [], aktiv: true };
+    const f = { id: '', name: `Link ${freigaben.length + 1}`, alben: [], reisen: [], aktiv: true };
     if (await speichern(f)) { meldung('Link angelegt.'); freigabenAnsicht(); }
   };
 
-  // Tabelle: eine Spalte je Link, eine Zeile je Album mit Status „Mit Link“
+  // Tabelle: eine Spalte je Link, eine Zeile je Album und je Route mit Status „Mit Link“
   const spalte = f => `f-${f.id}`;
-  const kopf = h('tr', {}, h('th', { class: 'f-ecke', scope: 'col', text: 'Album' }));
+  const kopf = h('tr', {}, h('th', { class: 'f-ecke', scope: 'col', text: linkRouten.length ? 'Freigabe' : 'Album' }));
   const kopieren = h('tr', { class: 'f-zeile-kopieren' }, h('th', { scope: 'row', text: 'Link' }));
   const aktiv = h('tr', { class: 'f-zeile-aktiv' }, h('th', { scope: 'row', text: 'Aktiv' }));
   const aktionen = h('tr', { class: 'f-zeile-aktionen' }, h('th', { scope: 'row' }));
-  const zeilen = linkAlben.map(a => h('tr', {}, h('th', { scope: 'row', class: 'f-album' },
-    h('span', { class: 'f-titel', text: a.titel }),
-    h('span', { class: 'f-datum zahl', text: `${MON[a.monat - 1]} ${a.jahr}` }))));
+  const eintraege = [...linkAlben.map(a => ({ art: 'alben', nr: a.nr, titel: a.titel, unter: `${MON[a.monat - 1]} ${a.jahr}` })),
+    ...linkRouten.map(r => ({ art: 'reisen', nr: r.nr, titel: r.titel, unter: `Route · ${reiseZeitraum(r)}` }))];
+  const zeilen = eintraege.map(x => h('tr', {}, h('th', { scope: 'row', class: 'f-album' },
+    h('span', { class: 'f-titel', text: x.titel }),
+    h('span', { class: 'f-datum zahl', text: x.unter }))));
 
   for (const f of freigaben) {
     const aus = () => { for (const z of tabelle.querySelectorAll(`.${spalte(f)}`)) z.classList.toggle('aus', !f.aktiv); };
@@ -999,13 +977,14 @@ async function freigabenAnsicht() {
       knopfK._t = setTimeout(() => { knopfK.textContent = 'Kopieren'; knopfK.classList.remove('kopiert'); }, 1500);
     });
     kopieren.append(h('td', { class: spalte(f) }, knopfK));
-    // je Album ein Haken
-    linkAlben.forEach((a, k) => {
-      const box = h('input', { type: 'checkbox', checked: f.alben.includes(a.nr), 'aria-label': `${a.titel} im Link „${f.name}“` });
+    // je Album und Route ein Haken
+    f.reisen = f.reisen || [];
+    eintraege.forEach((a, k) => {
+      const box = h('input', { type: 'checkbox', checked: f[a.art].includes(a.nr), 'aria-label': `${a.titel} im Link „${f.name}“` });
       box.addEventListener('change', async () => {
-        const vorher = f.alben;
-        f.alben = box.checked ? [...new Set([...f.alben, a.nr])] : f.alben.filter(x => x !== a.nr);
-        if (!await speichern(f)) { f.alben = vorher; box.checked = !box.checked; }
+        const vorher = f[a.art];
+        f[a.art] = box.checked ? [...new Set([...vorher, a.nr])] : vorher.filter(x => x !== a.nr);
+        if (!await speichern(f)) { f[a.art] = vorher; box.checked = !box.checked; }
       });
       zeilen[k].append(h('td', { class: spalte(f) }, box));
     });
@@ -1023,11 +1002,9 @@ async function freigabenAnsicht() {
       if (!confirm(`Neuen Link für „${f.name}“ erzeugen? Der bisherige funktioniert danach nicht mehr.`)) return;
       try { const r = await api('freigabe_erneuern', { daten: { id: f.id } }); Object.assign(f, r.freigabe); meldung('Neuer Link erzeugt. Bitte erneut kopieren.'); } catch (err) { meldung(err.message, 'fehler'); }
     });
-    const loeschen = h('button', { type: 'button', class: 'link gefahr', text: 'Löschen' });
-    loeschen.addEventListener('click', async () => {
-      if (!confirm(`Link „${f.name}“ löschen? Er funktioniert danach nicht mehr.`)) return;
+    const loeschen = loeschBalken('Löschen', `Link „${f.name}“ löschen? Er funktioniert danach nicht mehr.`, async () => {
       try { await api('freigabe_loeschen', { daten: { id: f.id } }); meldung('Link gelöscht.'); freigabenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
-    });
+    }, { klein: true, label: `Link „${f.name}“ löschen` });
     aktionen.append(h('td', { class: spalte(f) }, h('span', { class: 'f-aktionen' }, erneuern, loeschen)));
   }
   // Abstand rechts, damit die letzte Spalte nicht am Rand klebt
@@ -1038,8 +1015,8 @@ async function freigabenAnsicht() {
   for (const f of freigaben) for (const z of tabelle.querySelectorAll(`.${spalte(f)}`)) z.classList.toggle('aus', !f.aktiv);
 
   const hinweise = [];
-  if (!linkAlben.length) hinweise.push(h('p', { class: 'hinweis', text: 'Noch kein Album mit Status „Mit Link“. Den Status stellst du im Album ein; danach erscheint es hier als Zeile.' }));
-  if (!freigaben.length) hinweise.push(h('p', { class: 'hinweis', text: 'Ein Link öffnet die ganze Website und zeigt zusätzlich die hier angehakten Alben – zum Beispiel für Familie oder Freunde.' }));
+  if (!eintraege.length) hinweise.push(h('p', { class: 'hinweis', text: 'Noch kein Album und keine Route mit Status „Mit Link“. Den Status stellst du im Album oder in der Route ein; danach erscheint hier eine Zeile.' }));
+  if (!freigaben.length) hinweise.push(h('p', { class: 'hinweis', text: 'Ein Link öffnet die ganze Website und zeigt zusätzlich die hier angehakten Alben und Routen – zum Beispiel für Familie oder Freunde.' }));
 
   seite(
     h('header', { class: 'vw-kopf' },
@@ -1047,7 +1024,7 @@ async function freigabenAnsicht() {
     h('div', { class: 'freigaben' },
       h('div', { class: 'f-scroll' }, tabelle),
       ...hinweise,
-      h('p', { class: 'hinweis', text: 'Alle öffentlichen Alben sind in jedem Link immer enthalten.' })),
+      h('p', { class: 'hinweis', text: 'Alles, was online ist, enthält jeder Link ohnehin. Alben in einer Route erscheinen nur, wenn sie selbst online oder angehakt sind.' })),
     navigation('freigaben'));
 }
 
@@ -1125,10 +1102,9 @@ async function kontenAnsicht() {
   const offeneListe = liste => (liste.length ? liste.map(e => h('div', { class: 'zeile konto-zeile' },
     h('span', { class: 'nr', text: '–' }),
     h('span', { class: 'mitte' }, h('span', { class: 'titel', text: e.nick ? `Einladung für ${e.nick}` : 'Offene Einladung' }), h('span', { class: 'unter', text: `erstellt ${datumKurzText(e.erstellt)} · gültig bis ${datumKurzText(e.bis)}` })),
-    h('button', { type: 'button', class: 'link', text: 'Zurückziehen', onclick: async () => {
-      if (!confirm('Einladung zurückziehen? Der Link funktioniert danach nicht mehr.')) return;
+    loeschBalken('Zurückziehen', 'Einladung zurückziehen? Der Link funktioniert danach nicht mehr.', async () => {
       try { await api('einladung_loeschen', { daten: { id: e.id } }); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
-    } }))) : [h('p', { class: 'hinweis', text: 'Keine offenen Einladungen.' })]);
+    }, { klein: true, label: 'Einladung zurückziehen' }))) : [h('p', { class: 'hinweis', text: 'Keine offenen Einladungen.' })]);
   const offen = h('div', { class: 'konten-liste' }, ...offeneListe(d.einladungen));
 
   const kontoZeile = k => {
@@ -1142,12 +1118,7 @@ async function kontenAnsicht() {
       k.geloescht ? h('button', { type: 'button', class: 'link', text: 'Wiederherstellen', onclick: async () => {
         try { await api('konto_wiederherstellen', { daten: { id: k.id } }); meldung(`${k.nick} ist wiederhergestellt.`); kontenAnsicht(); } catch (err) { meldung(err.message, 'fehler'); }
       } }) : h('span', { class: 'pfeil-r', 'aria-hidden': 'true', text: '›' }));
-    if (k.geloescht) return zeile;
-    // nach links wischen: Löschen; das Admin-Konto federt nur zurück
-    return wischZeile(zeile, admin ? {} : { loeschen: { label: `Konto „${k.nick}“ löschen`, frage: `Konto „${k.nick}“ löschen? Es lässt sich 7 Tage lang wiederherstellen.`, tat: async el => {
-      try { await api('konto_loeschen', { daten: { id: k.id } }); zeileEin(el); meldung(`${k.nick} ist gelöscht und 7 Tage lang wiederherstellbar.`); setTimeout(kontenAnsicht, 380); }
-      catch (err) { el.zuruecksetzen(); meldung(err.message, 'fehler'); }
-    } } });
+    return zeile;
   };
   const konten = h('div', { class: 'konten-liste' }, ...d.konten.map(kontoZeile));
   seite(
@@ -1161,7 +1132,7 @@ async function kontenAnsicht() {
       h('h2', { class: 'label abstand', text: 'Offene Einladungen' }),
       offen,
       h('h2', { class: 'label abstand', text: 'Konten' }),
-      h('p', { class: 'hinweis', text: 'Zum Löschen ein Konto nach links wischen und „Löschen“ gedrückt halten. Gelöschte Konten bleiben 7 Tage wiederherstellbar.' }),
+      h('p', { class: 'hinweis', text: 'Ein Konto antippen, um es zu bearbeiten oder ganz unten zu löschen. Gelöschte Konten bleiben 7 Tage wiederherstellbar.' }),
       konten,
       d.mail && d.mail.host ? null : h('p', { class: 'hinweis', text: 'Hinweis: Solange der E-Mail-Versand nicht eingerichtet ist, funktioniert „Passwort vergessen“ nicht.' })),
     navigation('konten'));
@@ -1277,7 +1248,16 @@ async function nutzerAnsicht(id) {
       h('h2', { class: 'label abstand', text: 'Benachrichtigungen' }),
       schalterListe(k.benachrichtigung || {}, k.rolle === 'admin', async (schl, an, box) => {
         try { await speichern({ benachrichtigung: { [schl]: an } }); } catch (err) { box.checked = !an; meldung(err.message, 'fehler'); }
-      })),
+      }),
+      k.rolle === 'admin' || k.geloescht ? null : [
+        h('p', { class: 'hinweis abstand', text: 'Nach dem Löschen ist keine Anmeldung mehr möglich, Alben und Routen sind unsichtbar. 7 Tage lang lässt sich das Konto in der Liste wiederherstellen.' }),
+        loeschBalken('Konto löschen', `Konto „${k.nick}“ löschen? Es lässt sich 7 Tage lang wiederherstellen.`, async () => {
+          try {
+            await api('konto_loeschen', { daten: { id: k.id } });
+            meldung(`${k.nick} ist gelöscht und 7 Tage lang wiederherstellbar.`);
+            location.hash = '#/einstellungen/konten';
+          } catch (err) { meldung(err.message, 'fehler'); }
+        })]),
     navigation('nutzer'));
 }
 
@@ -1334,7 +1314,7 @@ const P_GRUPPEN = {
 const P_NAME = Object.assign({}, ...Object.values(P_GRUPPEN));
 const P_FEHLER = new Set(['anmeldung_fehlgeschlagen', 'anmeldung_gesperrt', 'link_abgelehnt', 'passwort_fehlgeschlagen', 'mail_fehler', 'foto_fehlgeschlagen', 'einladung_fehlgeschlagen', 'serverfehler']);
 P_GRUPPEN['Nur Fehler'] = Object.fromEntries([...P_FEHLER].map(k => [k, P_NAME[k]]));
-const P_FELD = { grund: 'Grund', ergebnis: 'Ergebnis', zweck: 'Zweck', an: 'An', adresse: 'Eingegeben', antwort: 'Antwort des Mailservers', mailId: 'Message-ID', titel: 'Titel', album: 'Album-Nr.', foto: 'Foto-Nr.', fotos: 'Fotos', route: 'Route-Nr.', stopps: 'Stopps', von: 'Vorher', zu: 'Jetzt', felder: 'Geändert', weg: 'Weg', offeneLinks: 'Gültige Links', gueltigMinuten: 'Gültig (Minuten)', betrifft: 'Betrifft Konto', betrifftName: 'Betrifft', freigabe: 'Freigabe', alben: 'Alben', aktiv: 'Aktiv', seite: 'Seite', fuer: 'Für', tage: 'Gültig (Tage)', vorgang: 'Vorgang', minuten: 'Minuten', server: 'Server', port: 'Port', dienst: 'Dienst', stelle: 'Stelle', aktion: 'Aktion', konto: 'Konto-Nr.', status: 'Status', kontoBekannt: 'Konto vorhanden', passwortNeu: 'Neues Passwort', endgueltigInTagen: 'Endgültig in Tagen' };
+const P_FELD = { grund: 'Grund', ergebnis: 'Ergebnis', zweck: 'Zweck', an: 'An', adresse: 'Eingegeben', antwort: 'Antwort des Mailservers', mailId: 'Message-ID', titel: 'Titel', album: 'Album-Nr.', foto: 'Foto-Nr.', fotos: 'Fotos', route: 'Route-Nr.', stopps: 'Stopps', von: 'Vorher', zu: 'Jetzt', felder: 'Geändert', weg: 'Weg', offeneLinks: 'Gültige Links', gueltigMinuten: 'Gültig (Minuten)', betrifft: 'Betrifft Konto', betrifftName: 'Betrifft', freigabe: 'Freigabe', alben: 'Alben', routen: 'Routen', aktiv: 'Aktiv', seite: 'Seite', fuer: 'Für', tage: 'Gültig (Tage)', vorgang: 'Vorgang', minuten: 'Minuten', server: 'Server', port: 'Port', dienst: 'Dienst', stelle: 'Stelle', aktion: 'Aktion', konto: 'Konto-Nr.', status: 'Status', kontoBekannt: 'Konto vorhanden', passwortNeu: 'Neues Passwort', endgueltigInTagen: 'Endgültig in Tagen' };
 const pWert = v => (v === true ? 'ja' : v === false ? 'nein' : Array.isArray(v) ? v.join(', ') : STATUS_NAME[v] || String(v));
 
 async function protokollAnsicht() {
@@ -1345,9 +1325,29 @@ async function protokollAnsicht() {
   const liste = h('div', { class: 'prot-liste' });
   const spur = h('div', { class: 'prot-spur', hidden: true }, h('span', { text: 'Nur ein Vorgang' }), h('button', { type: 'button', class: 'link', text: 'Alles zeigen', onclick: () => { vorgang = ''; neu(); } }));
   const weiter = h('button', { type: 'button', class: 'knopf fertig', text: 'Ältere laden', hidden: true, onclick: e => ringTat(e.currentTarget, () => laden(true), { danach: zeichnen }) });
+  let tippen = null, anfrage = 0;
+  const suche = h('input', { type: 'search', placeholder: 'Suchen', 'aria-label': 'Protokoll durchsuchen', autocomplete: 'off', autocapitalize: 'off', enterkeyhint: 'search', maxlength: '100',
+    oninput: () => { clearTimeout(tippen); tippen = setTimeout(neu, 300); },
+    onkeydown: e => { if (e.key === 'Enter') { clearTimeout(tippen); suche.blur(); neu(); } } });
+  const worte = () => (vorgang ? [] : suche.value.toLowerCase().split(/\s+/).filter(Boolean));
+  // Ereignisse und Status stehen im Protokoll als Kürzel: passende deutsche Namen mitschicken
+  const passend = (namen, w) => Object.keys(namen).filter(k => namen[k].toLowerCase().includes(w));
+  // Treffer hervorheben, true wenn gefunden
+  const markieren = el => {
+    const ww = worte(); let da = false;
+    if (!ww.length) return da;
+    const muster = new RegExp(`(${ww.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+    for (const x of el.querySelectorAll('.titel, .unter, .prot-zeit, dd')) {
+      const teile = x.textContent.split(muster);
+      if (teile.length > 1) { da = true; x.replaceChildren(...teile.map((t, i) => (i % 2 ? h('mark', { text: t }) : t))); }
+    }
+    return da;
+  };
   const laden = async anhaengen => {
-    const query = { ereignisse: gruppe.value && !vorgang ? Object.keys(P_GRUPPEN[gruppe.value]).join() : '', konto: vorgang ? '' : konto.value, vorgang, vor: anhaengen && eintraege.length ? eintraege[eintraege.length - 1].zeit : '' };
+    const ww = worte(), meine = ++anfrage;
+    const query = { suche: ww.length ? JSON.stringify(ww.map(w => [w, passend(P_NAME, w), passend(STATUS_NAME, w)])) : '', ereignisse: gruppe.value && !vorgang ? Object.keys(P_GRUPPEN[gruppe.value]).join() : '', konto: vorgang ? '' : konto.value, vorgang, vor: anhaengen && eintraege.length ? eintraege[eintraege.length - 1].zeit : '' };
     const r = await api('protokoll', { query });
+    if (meine !== anfrage) return; // inzwischen weitergetippt
     eintraege = anhaengen ? [...eintraege, ...r.eintraege] : r.eintraege;
     mehr = r.mehr; tage = r.tage;
     if (konto.options.length === 1) konto.append(...r.konten.map(k => h('option', { value: String(k.id), text: k.nick })));
@@ -1356,7 +1356,7 @@ async function protokollAnsicht() {
     spur.hidden = !vorgang;
     weiter.hidden = !mehr;
     liste.replaceChildren();
-    if (!eintraege.length) liste.append(h('p', { class: 'hinweis', text: 'Keine Einträge.' }));
+    if (!eintraege.length) liste.append(h('p', { class: 'hinweis', text: worte().length ? 'Keine Treffer.' : 'Keine Einträge.' }));
     let tag = '';
     // mehrere gleiche Ereignisse direkt hintereinander (z. B. hochgeladene Fotos) zu einer Zeile zusammenfassen
     const bloecke = [];
@@ -1379,6 +1379,8 @@ async function protokollAnsicht() {
         klappen(huelle, auf);
       } }, h('span', { class: 'prot-zeit zahl', text: zeit.slice(11, 19) }), h('span', { class: 'mitte' }, h('span', { class: 'titel', text: `${b.length > 1 ? `${b.length} × ` : ''}${P_NAME[ereignis] || ereignis}` }), zusatz ? h('span', { class: 'unter', text: zusatz }) : null));
       liste.append(h('div', { class: 'prot-eintrag' }, k, huelle));
+      // Treffer nur in den Angaben: gleich aufklappen, damit er zu sehen ist
+      if (!markieren(k) && markieren(huelle)) { huelle.hidden = false; k.setAttribute('aria-expanded', 'true'); } else markieren(huelle);
     }
     fuss.textContent = `Einträge werden nach ${tage} Tagen gelöscht. Datei auf dem Server: storage/protokoll/${new Date().toISOString().slice(0, 7)}.log, neueste Zeile unten.`;
   };
@@ -1386,7 +1388,7 @@ async function protokollAnsicht() {
   const neu = async () => { try { await laden(false); zeichnen(); } catch (err) { meldung(err.message, 'fehler'); } };
   seite(
     h('header', { class: 'vw-kopf' }, h('div', { class: 'kopfzeile' }, h('h1', { text: 'Protokoll' }), ringKnopf('Aktualisieren', () => laden(false), { danach: zeichnen }))),
-    h('div', { class: 'formular prot' }, h('div', { class: 'zwei' }, gruppe, konto), spur, liste, weiter, fuss),
+    h('div', { class: 'formular prot' }, suche, h('div', { class: 'zwei' }, gruppe, konto), spur, liste, weiter, fuss),
     navigation('protokoll'));
   neu();
 }
@@ -1496,10 +1498,7 @@ async function reisenAnsicht() {
         h('span', { class: 'titel', text: r.titel }),
         h('span', { class: 'unter zahl', text: `${reiseZeitraum(r)} · ${r.stopps.length} ${r.stopps.length === 1 ? 'Stopp' : 'Stopps'}${geplant ? ' · geplant' : ''}${vonText(r)}` })),
       h('span', { class: `status ${r.status}`, text: STATUS_NAME[r.status] || 'Entwurf' }));
-    const w = wischZeile(zeile, {
-      teilen: { label: `Route „${r.titel}“ teilen`, tat: () => routeTeilen(r) },
-      loeschen: { label: `Route „${r.titel}“ löschen`, frage: `Route „${r.titel}“ löschen?`, tat: el => eintragLoeschen('reise', r, el) },
-    });
+    const w = wischZeile(zeile, { label: `Route „${r.titel}“ teilen`, tat: () => routeTeilen(r) });
     liste.append(w);
   }
   seite(
@@ -1549,6 +1548,8 @@ function reiseAnsicht(nr) {
   if (nr && !vorhanden) { location.hash = '#/einstellungen/reisen'; return; }
   const r = vorhanden ? structuredClone(vorhanden) : { nr: null, titel: '', text: '', status: 'entwurf', stopps: [] };
   ungespeichert = false;
+  let basis = vorhanden ? structuredClone(vorhanden) : null; // Stand auf dem Server, soweit hier bekannt
+  darfAuffrischen = () => true;
   const geaendert = () => { ungespeichert = true; standEl.textContent = 'Nicht gespeichert'; };
   const standEl = h('span', { class: 'album-nr', text: r.nr ? `Route ${pad(r.nr, 2)}` : 'Neue Route' });
 
@@ -1557,14 +1558,14 @@ function reiseAnsicht(nr) {
   const text = h('textarea', { rows: '2', maxlength: '1200', placeholder: 'Optional: ein, zwei Sätze zur Route', oninput: () => { r.text = text.value; geaendert(); } });
   text.value = r.text || '';
   const statusFeld = h('fieldset', { class: 'segment-feld' }, h('legend', { text: 'Status' }), h('div', { class: 'segment' },
-    ...['entwurf', 'online'].map(st => h('label', { class: r.status === st ? 'an' : '' },
+    ...['entwurf', 'link', 'online'].map(st => h('label', { class: r.status === st ? 'an' : '' },
       h('input', { type: 'radio', name: 'reisestatus', value: st, checked: r.status === st, onchange: () => {
         r.status = st;
         statusFeld.querySelectorAll('label').forEach(l => l.classList.toggle('an', l.querySelector('input').checked));
         flaeche();
         geaendert();
       } }), STATUS_NAME[st]))),
-    h('p', { class: 'hinweis', text: 'Online: auf der Website sichtbar, auch geplante Reisen. Verknüpfte Alben erscheinen nur, wenn sie selbst sichtbar sind.' }));
+    h('p', { class: 'hinweis', text: 'Mit Link: nur sichtbar für Freigabelinks, die diese Route enthalten (unter „Freigaben“). Verknüpfte Alben erscheinen nur, wenn sie selbst sichtbar sind.' }));
   const flaeche = segmentFlaeche(statusFeld.querySelector('.segment'));
 
   const alben = [...STAND.alben].sort((a, b) => (b.jahr - a.jahr) || (b.monat - a.monat) || (b.nr - a.nr));
@@ -1758,8 +1759,9 @@ function reiseAnsicht(nr) {
     if (!r.titel.trim()) { meldung('Bitte einen Titel eingeben.', 'fehler'); titel.focus(); return; }
     const ohneOrt = r.stopps.filter(st => !st.ort).length, neu = !r.nr;
     ringTat(speichernKnopf, async () => {
-      const antwort = await api('reise_speichern', { daten: r });
+      const antwort = await api('reise_speichern', { daten: { nr: r.nr, ...nurGeaendert(r, basis, ['titel', 'text', 'status', 'stopps']) } });
       Object.assign(r, antwort.reise);
+      basis = structuredClone(antwort.reise);
       const liste = STAND.reisen || (STAND.reisen = []);
       const i = liste.findIndex(x => x.nr === r.nr);
       if (i >= 0) liste[i] = structuredClone(antwort.reise); else liste.push(structuredClone(antwort.reise));
@@ -1772,7 +1774,7 @@ function reiseAnsicht(nr) {
   } });
   const loeschenKnopf = r.nr ? loeschBalken('Route löschen', `Route „${r.titel}“ löschen?`, () => {
     ungespeichert = false;
-    eintragLoeschen('reise', r, null);
+    eintragLoeschen('reise', r);
     location.hash = '#/einstellungen/reisen';
   }) : null;
 
@@ -1819,6 +1821,7 @@ async function zeigen(ziel, ansicht) {
   AKTUELL = ansicht;
   ungespeichert = false;
   sofortSpeichern = null;
+  darfAuffrischen = null;
   try {
     const { seite: s0, nr: n0 } = ansicht;
     // Einladung und neues Passwort funktionieren ohne Anmeldung
@@ -1858,6 +1861,28 @@ function verlassen() {
   return true;
 }
 addEventListener('beforeunload', e => { if (ungespeichert) { if (sofortSpeichern && AKTUELL && AKTUELL.seite === 'album' && AKTUELL.nr) { sofortSpeichern(); return; } e.preventDefault(); e.returnValue = ''; } });
+
+/* App in den Hintergrund: offene Albumänderung sofort sichern (iOS schließt ohne Vorwarnung). Zurück: hat ein anderes
+   Gerät dasselbe Album oder dieselbe Route geändert, den Editor mit dem neuen Stand zeichnen, solange hier nichts offen ist */
+const offenSichern = () => { if (ungespeichert && sofortSpeichern) sofortSpeichern(); };
+addEventListener('pagehide', offenSichern);
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { offenSichern(); return; }
+  const hier = AKTUELL, ziel = ZIEL;
+  const frei = () => AKTUELL === hier && ZIEL && ZIEL.isConnected && !ungespeichert && !AUSSTEHEND.size && darfAuffrischen && darfAuffrischen();
+  if (!hier || !hier.nr || !['album', 'reise'].includes(hier.seite) || !frei()) return;
+  try {
+    const d = await api('daten'), art = hier.seite === 'album' ? 'alben' : 'reisen';
+    if (!frei()) return;
+    const stand = x => JSON.stringify([x && x.geaendert, x && x.status, x && (x.fotos || []).map(f => f.nr)]);
+    const alt = stand((STAND[art] || []).find(x => x.nr === hier.nr)), neu = stand((d[art] || []).find(x => x.nr === hier.nr));
+    STAND = d;
+    if (alt === neu) return;
+    const sc = ziel.closest('.unterseite-scroll') || ziel.querySelector('.unterseite-scroll') || document.scrollingElement, y = sc.scrollTop;
+    await zeigen(ziel, hier);
+    sc.scrollTop = y;
+  } catch { /* offline: beim nächsten Mal */ }
+});
 
 window.Verwaltung = { zeigen, verlassen, abschliessen: jetztAusfuehren };
 

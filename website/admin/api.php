@@ -477,6 +477,13 @@ if ($aktion === 'daten') {
 
 if ($aktion === 'album_speichern' && $methode === 'POST') {
     $e = eingabe();
+    $gesendet = $e;
+    if ((int) ($e['nr'] ?? 0) > 0) {
+        // nur die gesendeten Felder ändern: ein Editor mit altem Stand überschreibt so nichts, was er nicht angefasst hat
+        foreach (db_lesen()['alben'] as $x) {
+            if ((int) $x['nr'] === (int) $e['nr']) { $e += (array) $x; }
+        }
+    }
     $titel = text($e['titel'] ?? '', 80);
     if ($titel === '') {
         fehler('Bitte einen Titel eingeben.');
@@ -500,12 +507,13 @@ if ($aktion === 'album_speichern' && $methode === 'POST') {
         'status' => $status,
     ];
     $nr = isset($e['nr']) ? (int) $e['nr'] : 0;
+    if ($nr > 0) { $felder = array_intersect_key($felder, $gesendet); }
     $vorher = null;
     $album = mit_db(function (array &$db) use ($nr, $felder, &$vorher) {
         if ($nr > 0) {
             $a = &album_finden($db, $nr);
             $vorher = (array) $a;
-            $o = $felder['ort'];
+            $o = $felder['ort'] ?? null;
             if ($o !== null && !isset($o['regionen']) && isset($a['ort']['regionen']) && $a['ort']['lat'] == $o['lat'] && $a['ort']['lon'] == $o['lon']) {
                 $felder['ort']['regionen'] = $a['ort']['regionen'];
                 if (!empty($a['ort']['regionenGeprueft'])) {
@@ -672,7 +680,7 @@ if ($aktion === 'farben_nachtragen' && $methode === 'POST') {
     antwort(['ok' => true, 'offen' => $rest]);
 }
 
-/* ---------- Freigabelinks: je Link ein Name und mehrere Alben ---------- */
+/* ---------- Freigabelinks: je Link ein Name, mehrere Alben und Routen ---------- */
 
 if ($aktion === 'freigabe_speichern' && $methode === 'POST') {
     $e = eingabe();
@@ -682,31 +690,34 @@ if ($aktion === 'freigabe_speichern' && $methode === 'POST') {
         fehler('Bitte einen Namen für die Freigabe eingeben.');
     }
     $wahl = array_values(array_unique(array_map('intval', is_array($e['alben'] ?? null) ? $e['alben'] : [])));
+    $wahlR = isset($e['reisen']) && is_array($e['reisen']) ? array_values(array_unique(array_map('intval', $e['reisen']))) : null; // null: unverändert
     $aktiv = !empty($e['aktiv']);
     $vorher = null;
-    $freigabe = mit_db(function (array &$db) use ($id, $name, $wahl, $aktiv, &$vorher) {
+    $freigabe = mit_db(function (array &$db) use ($id, $name, $wahl, $wahlR, $aktiv, &$vorher) {
         $vorhanden = array_map(fn($a) => (int) $a['nr'], array_filter($db['alben'], 'darf_sehen'));
         $wahl = array_values(array_filter($wahl, fn($nr) => in_array($nr, $vorhanden, true)));
+        $vorhandenR = array_map(fn($r) => (int) $r['nr'], array_filter($db['reisen'], 'darf_sehen'));
+        $wahlR = $wahlR === null ? null : array_values(array_filter($wahlR, fn($nr) => in_array($nr, $vorhandenR, true)));
         $db['freigaben'] = $db['freigaben'] ?? [];
         foreach ($db['freigaben'] as &$f) {
             if ($id !== '' && $f['id'] === $id) {
                 if (!darf_freigabe($f)) { fehler('Diese Freigabe gehört einer anderen Person.', 403); }
                 $vorher = (array) $f;
-                $f = array_merge($f, ['name' => $name, 'alben' => $wahl, 'aktiv' => $aktiv, 'geaendert' => date('c')]);
+                $f = array_merge($f, ['name' => $name, 'alben' => $wahl, 'reisen' => $wahlR ?? ($f['reisen'] ?? []), 'aktiv' => $aktiv, 'geaendert' => date('c')]);
                 return $f;
             }
         }
         unset($f);
-        $neu = ['id' => bin2hex(random_bytes(6)), 'nutzer' => (int) ich()['id'], 'token' => freigabe_token(), 'name' => $name, 'alben' => $wahl,
+        $neu = ['id' => bin2hex(random_bytes(6)), 'nutzer' => (int) ich()['id'], 'token' => freigabe_token(), 'name' => $name, 'alben' => $wahl, 'reisen' => $wahlR ?? [],
             'aktiv' => $aktiv, 'erstellt' => date('c'), 'geaendert' => date('c')];
         $db['freigaben'][] = $neu;
         return $neu;
     });
-    $was = ['freigabe' => $freigabe['name'], 'alben' => $freigabe['alben'], 'aktiv' => (bool) $freigabe['aktiv']];
+    $was = ['freigabe' => $freigabe['name'], 'alben' => $freigabe['alben'], 'routen' => $freigabe['reisen'], 'aktiv' => (bool) $freigabe['aktiv']];
     if ($vorher === null) {
         protokoll('freigabe_angelegt', $was);
-    } elseif ($f = geaenderte_felder($vorher, $freigabe, ['name', 'alben', 'aktiv'])) {
-        protokoll('freigabe_geaendert', $was + ['felder' => array_map(fn($k) => ['name' => 'Name', 'alben' => 'Alben', 'aktiv' => 'Aktiv'][$k], $f)]);
+    } elseif ($f = geaenderte_felder($vorher + ['reisen' => []], $freigabe, ['name', 'alben', 'reisen', 'aktiv'])) {
+        protokoll('freigabe_geaendert', $was + ['felder' => array_map(fn($k) => ['name' => 'Name', 'alben' => 'Alben', 'reisen' => 'Routen', 'aktiv' => 'Aktiv'][$k], $f)]);
     }
     antwort(['ok' => true, 'freigabe' => $freigabe]);
 }
@@ -855,7 +866,7 @@ if ($aktion === 'passwort' && $methode === 'POST') {
 if ($aktion === 'reise_speichern' && $methode === 'POST') {
     $e = eingabe();
     $titel = text($e['titel'] ?? '', 80);
-    if ($titel === '') {
+    if ($titel === '' && ((int) ($e['nr'] ?? 0) < 1 || array_key_exists('titel', $e))) {
         fehler('Bitte einen Titel eingeben.');
     }
     $nr = isset($e['nr']) ? (int) $e['nr'] : 0;
@@ -864,7 +875,7 @@ if ($aktion === 'reise_speichern' && $methode === 'POST') {
         $felder = [
             'titel'    => $titel,
             'text'     => text($e['text'] ?? '', 1200),
-            'status'   => ($e['status'] ?? '') === 'online' ? 'online' : 'entwurf',
+            'status'   => in_array($e['status'] ?? '', ['online', 'link'], true) ? $e['status'] : 'entwurf',
             'stopps'   => stopps_bereinigen($e['stopps'] ?? [], array_map(fn($a) => (int) $a['nr'], array_filter($db['alben'], 'darf'))),
             'geaendert' => date('c'),
         ];
@@ -873,7 +884,7 @@ if ($aktion === 'reise_speichern' && $methode === 'POST') {
                 if ((int) $r['nr'] === $nr) {
                     if (!darf($r)) { fehler('Diese Route gehört einer anderen Person.', 403); }
                     $vorher = (array) $r;
-                    $r = array_merge($r, $felder);
+                    $r = array_merge($r, array_intersect_key($felder, $e + ['geaendert' => 1])); // nur gesendete Felder, wie bei Alben
                     return $r;
                 }
             }
@@ -907,6 +918,12 @@ if ($aktion === 'reise_loeschen' && $methode === 'POST') {
     $weg = mit_db(function (array &$db) use ($nr) {
         $weg = array_values(array_filter($db['reisen'], fn($r) => (int) $r['nr'] === $nr && darf($r)))[0] ?? null;
         $db['reisen'] = array_values(array_filter($db['reisen'], fn($r) => (int) $r['nr'] !== $nr || !darf($r)));
+        if ($weg !== null) {
+            foreach ($db['freigaben'] as &$f) {
+                $f['reisen'] = array_values(array_filter($f['reisen'] ?? [], fn($x) => (int) $x !== $nr));
+            }
+            unset($f);
+        }
         return $weg;
     });
     if ($weg !== null) { protokoll('route_geloescht', ['route' => $nr, 'titel' => $weg['titel']]); }
@@ -1139,7 +1156,7 @@ if ($aktion === 'protokoll') {
     $liste = array_slice(array_filter(explode(',', (string) ($_GET['ereignisse'] ?? '')), fn($x) => preg_match('/^[a-z_]{3,40}$/', $x)), 0, 40);
     $anzahl = 100;
     $e = protokoll_lesen(['konto' => (int) ($_GET['konto'] ?? 0), 'vorgang' => preg_replace('/[^a-f0-9]/', '', (string) ($_GET['vorgang'] ?? '')),
-        'ereignisse' => $liste, 'vor' => (string) ($_GET['vor'] ?? '')], $anzahl);
+        'ereignisse' => $liste, 'suche' => protokoll_suchworte((string) ($_GET['suche'] ?? '')), 'vor' => (string) ($_GET['vor'] ?? '')], $anzahl);
     antwort(['ok' => true, 'eintraege' => array_slice($e, 0, $anzahl), 'mehr' => count($e) > $anzahl, 'tage' => PROTOKOLL_TAGE,
         'konten' => array_map(fn($n) => ['id' => (int) $n['id'], 'nick' => nutzer_name($n)], db_lesen()['nutzer'])]);
 }

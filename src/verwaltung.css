@@ -54,7 +54,7 @@
 .vw .feld { display: flex; flex-direction: column; }
 .vw .feld > label { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .vw .zusatz { margin-left: 8px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--grau); }
-.vw input[type=text], .vw input[type=password], .vw input[type=email], .vw input[type=number], .vw input[type=date], .vw select, .vw textarea {
+.vw input[type=text], .vw input[type=search], .vw input[type=password], .vw input[type=email], .vw input[type=number], .vw input[type=date], .vw select, .vw textarea {
   width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid #c4c4c4; border-radius: 8px;
   font: inherit; font-size: 16px; color: var(--schwarz); background: #fff;
 }
@@ -113,7 +113,7 @@
 .vw .f-kopieren.kopiert { background: var(--orange); border-color: var(--orange); color: var(--schwarz); }
 .vw .f-tabelle .aus { opacity: .4; }
 .vw .f-tabelle .f-zeile-aktiv .aus, .vw .f-tabelle thead .aus { opacity: 1; }
-.vw .f-aktionen { display: inline-flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.vw .f-aktionen { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 10px; font-size: 12px; }
 .vw .f-neu { min-width: 0 !important; padding-right: var(--rand) !important; }
 .vw .status.offen { color: var(--orange); }
 .vw .segment label.an { color: #fff; }
@@ -248,25 +248,22 @@
 .vw .konto-zeile .unter { overflow-wrap: anywhere; }
 .vw .konto-zeile .link { align-self: center; }
 
-/* Zeile nach links wischen: Löschen dahinter */
+/* Zeile nach links wischen: Teilen dahinter */
 .vw .wisch { position: relative; overflow: hidden; transition: height .34s cubic-bezier(.3, .8, .3, 1), opacity .25s ease; }
 .vw .wisch > .zeile { position: relative; z-index: 1; background: #fff; touch-action: pan-y; }
 .vw .wisch-knoepfe { position: absolute; inset: 0 0 0 auto; display: flex; }
 .vw .wisch-knopf { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #fff; font-size: 12px; white-space: nowrap; border: 0; transition: flex-grow .22s ease, opacity .16s ease; }
 .vw .wisch-knopf.teilen { background: #5a5a5a; }
-/* Löschen: rot; beim Halten weiß mit rotem Rand, das Rot füllt den Balken von links */
-.vw .wisch-knopf.loeschen, .vw .loesch-balken { background: #fff; color: #c7422c; }
+/* Löschbalken: weiß mit rotem Rand, beim Halten füllt das Rot ihn von links */
+.vw .loesch-balken { background: #fff; color: #c7422c; }
 .vw .hb-lage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .vw .hb-lage > span { display: flex; }
 .vw .hb-voll { background: #c7422c; color: #fff; }
-.vw .wisch-knopf .lang { display: none; }
-.vw .wisch-knoepfe.haelt .teilen { flex-grow: 0; opacity: 0; }
-.vw .wisch-knoepfe.haelt .loeschen { box-shadow: inset 0 0 0 1.5px #c7422c; }
-.vw .wisch-knoepfe.haelt .hb-lage, .vw .loesch-balken .hb-lage { flex-direction: row; gap: 8px; font-size: 15px; }
-.vw .wisch-knoepfe.haelt .kurz { display: none; }
-.vw .wisch-knoepfe.haelt .lang { display: block; }
+.vw .loesch-balken .hb-lage { flex-direction: row; gap: 8px; font-size: 15px; }
 .vw .loesch-balken { position: relative; width: 100%; min-height: 52px; border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px #c7422c; }
-.vw .wisch.weg { height: 0 !important; opacity: 0; }
+.vw .loesch-balken.klein { width: auto; min-width: 92px; min-height: 36px; }
+.vw .loesch-balken.klein .hb-lage { font-size: 13px; }
+.vw .konto-zeile .loesch-balken.klein { min-width: 112px; }
 .vw .konto-zeile.geloescht .titel, .vw .konto-zeile.geloescht .nr { color: var(--grau); text-decoration: line-through; }
 
 /* Schalter (Benachrichtigungen) */
@@ -294,4 +291,6 @@
 .vw .prot-felder dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0; font-size: 13px; }
 .vw .prot-felder dt { color: var(--grau); }
 .vw .prot-felder dd { margin: 0; overflow-wrap: anywhere; }
+.vw .prot input[type=search] { -webkit-appearance: none; appearance: none; }
+.vw .prot mark { background: rgba(255, 106, 19, .28); color: inherit; border-radius: 3px; }
 .vw .prot-spur { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
