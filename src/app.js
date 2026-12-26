@@ -2410,6 +2410,7 @@ class AlbumAnsicht {
 
   spurMalen(px) {
     const b = this.breite();
+    if (px) this.zoomFertig();
     this.spur.style.transform = px ? `translateX(${px.toFixed(1)}px)` : '';
     if (ruhig()) return;
     // Bildinhalt bewegt sich langsamer als sein Rahmen; in Ruhe zeigt der Rahmen immer das ganze Foto
@@ -2536,6 +2537,7 @@ class AlbumAnsicht {
   zoomStart(zeiger) {
     const img = this.aktuell && this.aktuell.img;
     if (!img) return;
+    this.zoomFertig();
     const [a, b] = [...zeiger.values()];
     const r = img.getBoundingClientRect();
     const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -2543,6 +2545,7 @@ class AlbumAnsicht {
     img.style.transformOrigin = `${m.x - r.left}px ${m.y - r.top}px`;
     this.zoom = { img, s: 1, tx: 0, ty: 0 };
     this.zoomBasis(zeiger);
+    this.aktuell.classList.add('im-zoom'); // nur dieses Foto bleibt sichtbar, die Nachbarn lägen sonst darüber
     this.el.classList.add('zoomt');
     this.zoomBildLaden(this.aktuell);
   }
@@ -2590,7 +2593,18 @@ class AlbumAnsicht {
     if (!z) return;
     z.img.style.transition = 'transform .32s cubic-bezier(.2,.8,.2,1)';
     z.img.style.transform = '';
-    setTimeout(() => { if (!this.zoom) this.el.classList.remove('zoomt'); }, 330);
+    this.zoomZurueck = { img: z.img, uhr: setTimeout(() => this.zoomFertig(), 330) };
+  }
+
+  /* Rückweg beendet oder von der nächsten Geste abgelöst: Nachbarfotos wieder zeigen */
+  zoomFertig() {
+    const z = this.zoomZurueck;
+    if (!z) return;
+    this.zoomZurueck = null;
+    clearTimeout(z.uhr);
+    z.img.style.transition = z.img.style.transformOrigin = '';
+    this.el.classList.remove('zoomt');
+    z.img.closest('.dia').classList.remove('im-zoom');
   }
 
   wischenEinrichten() {
@@ -2603,7 +2617,7 @@ class AlbumAnsicht {
       if (this.zoom) { this.zoomBasis(zeiger); return; }
       if (zeiger.size === 2) {
         // zweiter Finger: Wischen abbrechen, Zoom beginnen
-        if (s && s.zieht) this.spurAuf(0);
+        if (s && (s.zieht || s.unterbrochen)) this.spurAuf(0);
         s = null;
         this.zoomStart(zeiger);
         return;

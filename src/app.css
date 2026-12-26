@@ -504,6 +504,7 @@ html.reise-offen { overflow: hidden; }
 .rand-links { left: 0; }
 .rand-rechts { right: 0; }
 .album.zoomt .buehne { overflow: visible; z-index: 20; }
+.album.zoomt .dia:not(.im-zoom), .album.zoomt .rand-links, .album.zoomt .rand-rechts { visibility: hidden; }
 .album.zoomt .dia img { position: relative; z-index: 20; will-change: transform; }
 .tippzone { position: absolute; top: 0; bottom: 0; width: 50%; }
 .tippzone.links { left: 0; }
