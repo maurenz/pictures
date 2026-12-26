@@ -24,11 +24,6 @@ const SCHACHTEL = `<svg viewBox="0 0 240 200" aria-hidden="true">
   <rect class="linie" x="14" y="1" width="212" height="196" rx="4"/>
 </svg>`;
 
-// Sperre: vor diesem Zeitpunkt zeigt das geöffnete Geschenk nur „Verfügbar ab 24.“ und schließt sich wieder.
-// Danach öffnet es ganz normal (keine Änderung nötig).
-const FREI_AB = Date.parse('2026-12-24T18:00:00+01:00');
-const gesperrt = () => Date.now() < FREI_AB;
-
 function element(tag, klasse, html) {
   const el = document.createElement(tag);
   if (klasse) el.className = klasse;
@@ -56,14 +51,10 @@ export function geschenkZeigen() {
   const knopf = element('button', 'geschenk-knopf');
   knopf.type = 'button';
   knopf.setAttribute('aria-label', 'Geschenk öffnen');
-  // zweiter Screen zwischen Deckel und Schachtel, solange gesperrt
-  const bald = element('div', 'geschenk-bald');
-  bald.innerHTML = '<p class="bald-vor">Verfügbar ab</p><p class="bald-zahl">24<span>.</span></p><p class="bald-nach">Dezember, 18 Uhr</p>';
-  bald.setAttribute('aria-hidden', 'true');
   const el = element('div', 'geschenk');
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', gesperrt() ? 'Ein Geschenk, verfügbar ab 24. Dezember, 18 Uhr' : 'Ein Geschenk');
-  el.append(bald, oben, unten, hinweis, knopf);
+  el.setAttribute('aria-label', 'Ein Geschenk');
+  el.append(oben, unten, hinweis, knopf);
   document.body.append(el);
   document.documentElement.classList.add('mit-geschenk');
 
@@ -94,12 +85,6 @@ export function geschenkZeigen() {
 
   const oeffnen = () => {
     if (weg) return;
-    if (gesperrt()) {
-      // noch zu früh: kurz hineinschauen lassen, dann wieder zu
-      setzen(1, true);
-      setTimeout(() => { if (!start) setzen(0, true); }, 2200);
-      return;
-    }
     weg = true;
     try { sessionStorage.setItem('geschenkOffen', '1'); } catch { /* egal */ }
     el.classList.add('auf');
@@ -113,7 +98,6 @@ export function geschenkZeigen() {
     // im unteren Drittel beginnen, sonst reicht der Weg nicht
     if (e.clientY < innerHeight * 2 / 3) { wackeln(); return; }
     start = { y: e.clientY, id: e.pointerId };
-    el.classList.toggle('mit-bald', gesperrt());
     el.setPointerCapture(e.pointerId);
     el.classList.add('zieht');
   });
@@ -126,13 +110,12 @@ export function geschenkZeigen() {
     if (!start || e.pointerId !== start.id) return;
     start = null;
     el.classList.remove('zieht');
-    if (e.type === 'pointerup' && e.clientY <= innerHeight / 3 && !gesperrt()) oeffnen();
-    else setzen(0, true); // zurückfedern (oder noch gesperrt)
+    if (e.type === 'pointerup' && e.clientY <= innerHeight / 3) oeffnen();
+    else setzen(0, true); // zurückfedern
   };
   el.addEventListener('pointerup', los);
   el.addEventListener('pointercancel', los);
   // Tastatur und Bildschirmleser: Knopf öffnet direkt
-  const tasteOeffnen = () => { el.classList.toggle('mit-bald', gesperrt()); oeffnen(); };
-  knopf.addEventListener('click', e => { if (e.detail === 0) tasteOeffnen(); });
-  knopf.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tasteOeffnen(); } });
+  knopf.addEventListener('click', e => { if (e.detail === 0) oeffnen(); });
+  knopf.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffnen(); } });
 }
