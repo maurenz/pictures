@@ -111,6 +111,9 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Safari ruckelt; unterbrechbar, `ruhig` wird beachtet), `mitRing` (Knopf → Ladekreis → Haken, Weiterleitung erst danach), `ziehSchalter`,
   `segmentFlaeche`, `blattFeder` (Blätter von unten), `klappen`, `rutschen` (Nachbarn), `halteSymbol`/`halteBalken` (gedrückt halten),
   `mitAuge` (Passwort zeigen, solange gedrückt; `feld()` setzt es bei jedem Passwortfeld), `teilStrecke` (Route zeichnet sich).
+- Anleitungsbilder: Gesten in `tools/anleitung/bilder.py` (`ziel`, `tipp`, `halten`, `zug`, `bogen`, `zwei`, `mitte`, `nr`); `p` = Reihenfolge, wenn
+  mehrere Gesten nacheinander laufen, `b` = zweites Bild zur zweiten Geste. Ringe umrahmen das Ziel, der gefüllte Punkt ist der Finger.
+- Alben werden nur in ihrem Editor gelöscht, nicht in der Liste. Fotos sortieren: am Griff sofort, sonst nach einer Sekunde Halten.
 - Löschen: immer gedrückt halten. Alben, Routen und Fotos verschwinden sofort aus der Anzeige (`AUSSTEHEND`, `ohneAusstehende`), an den Server
   geht es erst nach sechs Sekunden „Rückgängig“ oder beim Verlassen der Seite (`rueckgaengig`, `jetztAusfuehren`, `keepalive`).
 - Unterseiten: die Elternseite bleibt beim Tiefergehen unsichtbar darunter (`el.darunter`) und weicht beim Zurückwischen mit (`seiteEinrichten`).

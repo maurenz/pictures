@@ -31,10 +31,10 @@ document.addEventListener('touchstart', e => {
 
 const HALTEN = 1400; // so lange muss „Löschen“ gedrückt bleiben
 
-/* aktionen: { teilen: {label, tat}, loeschen: {label, frage, tat} }; ohne loeschen lässt sich die Zeile nur ein Stück
+/* aktionen: { teilen: {label, tat}, loeschen: {label, frage, tat} }; ohne beide lässt sich die Zeile nur ein Stück
    ziehen und federt zurück. Löschen: gedrückt halten, der Balken wächst über die Zeile und füllt sich von links rot. */
 function wischZeile(zeile, { teilen = null, loeschen = null }) {
-  const gesperrt = !loeschen;
+  const gesperrt = !teilen && !loeschen;
   const kT = teilen && h('button', { type: 'button', class: 'wisch-knopf teilen', 'aria-label': teilen.label, onclick: () => { zu(); teilen.tat(); } }, h('span', { icon: 'teilen' }), h('span', { text: 'Teilen' }));
   const kL = loeschen && h('button', { type: 'button', class: 'wisch-knopf loeschen', 'aria-label': `${loeschen.label}, gedrückt halten` });
   const knoepfe = h('div', { class: 'wisch-knoepfe' }, kT, kL);
@@ -473,10 +473,8 @@ async function listeAnsicht() {
         h('span', { class: 'titel', text: a.titel }),
         h('span', { class: 'unter zahl', text: `${MON[a.monat - 1]} ${a.jahr} · ${a.fotos.length} ${a.fotos.length === 1 ? 'Foto' : 'Fotos'}${a.ort ? '' : ' · ohne Ort'}${vonText(a)}` })),
       h('span', { class: `status ${a.status}${a.status === 'link' && statusText(a) === 'Zuordnen' ? ' offen' : ''}`, text: statusText(a) }));
-    const w = wischZeile(zeile, {
-      teilen: { label: `Album „${a.titel}“ teilen`, tat: () => albumTeilen(a) },
-      loeschen: { label: `Album „${a.titel}“ löschen`, frage: `Album „${a.titel}“ mit ${a.fotos.length} Fotos löschen?`, tat: el => eintragLoeschen('album', a, el) },
-    });
+    // Alben lassen sich nur ganz unten in ihrem Editor löschen
+    const w = wischZeile(zeile, { teilen: { label: `Album „${a.titel}“ teilen`, tat: () => albumTeilen(a) } });
     liste.append(w);
   }
   seite(
@@ -525,6 +523,19 @@ function speicherRing(antippen) {
       zeit = setTimeout(() => zeigen(fehler || 'fertig'), Math.max(0, 600 - (performance.now() - seit)));
     },
   };
+}
+
+/* Nach dem Erstellen: der Kreis mit dem Haken rückt vom Knopf nach links an seinen Platz, daneben erscheint „Vorschau“ */
+let NEU_ERSTELLT = null;
+function ankommen(von, ringEl, knopfEl) {
+  ringEl.classList.add('angekommen');
+  ringEl.dataset.stand = 'fertig';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const b = ringEl.getBoundingClientRect(), dx = von.left + von.width / 2 - b.left - b.width / 2, dy = von.top + von.height / 2 - b.top - b.height / 2;
+  ringEl.style.transform = `translate(${dx}px, ${dy}px)`;
+  const f = feder(p => { ringEl.style.transform = p < 1 || p > 1 ? `translate(${(dx * (1 - p)).toFixed(1)}px, ${(dy * (1 - p)).toFixed(1)}px)` : ''; });
+  f.nach(1, { k: 130, z: 0.82, rest: 0.002 });
+  knopfEl.animate([{ clipPath: 'inset(0 0 0 100% round 99px)', opacity: 0 }, { clipPath: 'inset(0 0 0 0 round 99px)', opacity: 1 }], { duration: 480, delay: 180, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
 }
 
 function albumAnsicht(nr) {
@@ -807,7 +818,11 @@ function albumAnsicht(nr) {
     } catch (err) { standEl.textContent = 'Nicht gespeichert'; ring.ende('angaben', 'fehler'); if (!a.nr) throw err; meldung(err.message, 'fehler'); return false; }
   };
   sofortSpeichern = () => { if (ungespeichert && a.nr) speichern(); };
-  const erstellenKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Erstellen', onclick: e => ringTat(e.currentTarget, speichern, { bleibt: true, pruefen: () => (a.titel.trim() ? '' : 'Bitte einen Titel eingeben.'), danach: nr0 => location.replace(`#/einstellungen/album/${nr0}`) }) });
+  const erstellenKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Erstellen', onclick: e => ringTat(e.currentTarget, speichern, { bleibt: true, pruefen: () => (a.titel.trim() ? '' : 'Bitte einen Titel eingeben.'), danach: nr0 => {
+    const form = erstellenKnopf.querySelector('.rk');
+    NEU_ERSTELLT = form && { nr: nr0, stelle: form.getBoundingClientRect() };
+    location.replace(`#/einstellungen/album/${nr0}`);
+  } }) });
 
   /* Vorschau: zeigt das Album wie auf der Website (auch Entwürfe) */
   const vorschauKnopf = h('button', { type: 'button', class: 'knopf voll', text: 'Vorschau', disabled: !a.nr || !a.fotos.length });
@@ -836,7 +851,9 @@ function albumAnsicht(nr) {
       statusFeld,
       fotoBereich,
       loeschKnopf),
-    h('div', { class: 'vw-leiste mit-ring' }, a.nr ? vorschauKnopf : erstellenKnopf, ring.el, ring.ansage));
+    h('div', { class: 'vw-leiste mit-ring' }, ...(a.nr ? [ring.el, vorschauKnopf] : [erstellenKnopf]), ring.ansage));
+  if (NEU_ERSTELLT && NEU_ERSTELLT.nr === a.nr) ankommen(NEU_ERSTELLT.stelle, ring.el, vorschauKnopf);
+  NEU_ERSTELLT = null;
   ortEingabe.id = 'ortfeld';
   if (!vorhanden) titel.focus();
 }
@@ -847,7 +864,8 @@ function syncStand(album) {
   else STAND.alben.push(album);
 }
 
-/* Sortieren per Griff (Maus und Touch): das Foto hängt am Finger, die Nachbarn rutschen an ihre neue Stelle */
+const FOTO_HALTEN = 1000;
+/* Sortieren: sofort am Griff oder nach einer Sekunde Halten irgendwo auf dem Foto. Das Foto hängt am Finger, die Nachbarn rutschen an ihre neue Stelle */
 function sortierbar(raster, fertig) {
   let zug = null;
   // Plätze ohne die laufenden Verschiebungen messen
@@ -871,19 +889,33 @@ function sortierbar(raster, fertig) {
     if (weg) { sc.scrollBy(0, weg); pruefen(); legen(); }
     zug.bild = requestAnimationFrame(rollen);
   };
-  raster.addEventListener('pointerdown', e => {
-    const griff = e.target.closest('.k-griff');
-    if (!griff || zug) return;
-    const k = griff.closest('.kachel'), p = platz(k);
-    e.preventDefault();
+  let warten = null;
+  const wartenEnde = () => { if (!warten) return; clearTimeout(warten.uhr); warten.k.classList.remove('haelt-an'); warten = null; };
+  const heben = (k, e) => {
+    const p = platz(k);
     k.style.transition = '';
     zug = { k, id: e.pointerId, x: e.clientX, y: e.clientY, gx: e.clientX - p.l, gy: e.clientY - p.o };
     k.classList.add('zieht');
     if (navigator.vibrate) navigator.vibrate(10);
-    raster.setPointerCapture(e.pointerId);
+    try { raster.setPointerCapture(e.pointerId); } catch { /* egal */ }
     legen();
     rollen();
+  };
+  raster.addEventListener('pointerdown', e => {
+    if (zug || e.button > 0) return;
+    wartenEnde();
+    const k = e.target.closest('.kachel[data-nr]');
+    if (!k || e.target.closest('.k-loeschen')) return;
+    if (e.target.closest('.k-griff')) { e.preventDefault(); heben(k, e); return; }
+    warten = { k, x: e.clientX, y: e.clientY, id: e.pointerId, uhr: setTimeout(() => { wartenEnde(); heben(k, e); }, FOTO_HALTEN) };
+    k.classList.add('haelt-an');
   });
+  // vorher bewegt: es wird gescrollt oder zurückgewischt
+  raster.addEventListener('pointermove', e => { if (warten && Math.hypot(e.clientX - warten.x, e.clientY - warten.y) > 8) wartenEnde(); });
+  for (const t of ['pointerup', 'pointercancel']) raster.addEventListener(t, wartenEnde);
+  // solange ein Foto am Finger hängt, weder scrollen noch zurückwischen
+  raster.addEventListener('touchmove', e => { if (!zug) return; if (e.cancelable) e.preventDefault(); e.stopPropagation(); }, { passive: false });
+  raster.addEventListener('contextmenu', e => { if (e.target.closest('.kachel[data-nr]')) e.preventDefault(); });
   raster.addEventListener('pointermove', e => {
     if (!zug || e.pointerId !== zug.id) return;
     zug.x = e.clientX; zug.y = e.clientY;

@@ -436,19 +436,23 @@ html.reise-offen { overflow: hidden; }
 .anl-schritt li:not(.mit-nr)::before { content: ''; position: absolute; left: 2px; top: 12px; width: 5px; height: 5px; border-radius: 50%; background: var(--schwarz); }
 .anl-schritt li.mit-nr { display: flex; align-items: flex-start; gap: 10px; padding-left: 0; }
 .anl-nr { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: var(--schwarz); font-size: 13px; font-weight: 700; }
-.g-tipp, .g-punkt { fill: rgba(255, 106, 19, .45); stroke: var(--orange); stroke-width: 2.5; }
-.g-spur { fill: rgba(255, 255, 255, .5); stroke: var(--orange); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.g-welle, .g-halten { fill: none; stroke: var(--orange); stroke-width: 2; transform-box: fill-box; transform-origin: center; }
+/* Gesten: Ziele sind umrandet, der gefüllte Punkt ist der Finger */
+.g-ziel { fill: rgba(255, 106, 19, .1); stroke: var(--orange); stroke-width: 3; }
+.g-punkt { fill: rgba(255, 106, 19, .55); stroke: #fff; stroke-width: 2; }
+.g-spur { fill: none; stroke: var(--orange); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.g-welle { fill: none; stroke: var(--orange); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.g-halten-grund { fill: none; stroke: #fff; stroke-width: 7; opacity: .85; }
+.g-halten { fill: none; stroke: var(--orange); stroke-width: 4; stroke-dasharray: 100; }
 .g-linie, .g-kontur { fill: none; stroke: var(--orange); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 .g-kontur { stroke: #fff; stroke-width: 7.5; }
+.g-mitte, .g-mitte-grund { fill: none; stroke: var(--orange); stroke-width: 2.5; stroke-dasharray: 8 7; }
+.g-mitte-grund { stroke: #fff; stroke-width: 5; }
+.g-winkel { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .g-nr { fill: var(--orange); stroke: #fff; stroke-width: 2; }
 .g-zahl { fill: var(--schwarz); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
-.g-rahmen { fill: none; stroke: var(--orange); stroke-width: 2.5; }
-.g-welle { animation: g-welle 2.2s ease-out infinite; }
-.g-laeuft { animation: g-zug 2.6s var(--ease) infinite; }
-@keyframes g-welle { 0%, 20% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
-@keyframes g-zug { 0%, 18% { transform: none; opacity: 1; } 68%, 80% { transform: translate(var(--dx), var(--dy)); opacity: 1; } 92%, 100% { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .g-welle, .g-laeuft { animation: none; } .anl-kapitel h2 .pfeil { transition: none; } }
+.anl-bild > div { position: absolute; inset: 0; }
+.anl-link { display: inline; padding: 6px 0; font: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .anl-bild .g-erst { display: none; } .anl-kapitel h2 .pfeil { transition: none; } }
 
 .unterseite-bearbeiten { margin-left: auto; padding: 12px 16px; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
 .unterseite-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: var(--leiste); }

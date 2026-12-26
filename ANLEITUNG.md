@@ -94,7 +94,7 @@ Die Verwaltung steckt in den **Einstellungen** der Website (Personensymbol unten
 
 **Ordnen**
 
-- **Griff** (Punkte oben rechts an einer Kachel) ziehen, um die Reihenfolge zu ändern. Die Reihenfolge wird sofort gespeichert.
+- **Griff** (Punkte oben rechts an einer Kachel) ziehen, um die Reihenfolge zu ändern. Ohne Griff geht es auch: ein Foto eine Sekunde gedrückt halten, dann ziehen. Die Reihenfolge wird sofort gespeichert.
 - **Stern** antippen, um das Titelbild festzulegen. Es erscheint am Desktop als Vorschau im Zeitstrahl.
 
 **Löschen**
@@ -162,7 +162,7 @@ Dieselben Zeilen liegen auf dem Server in `storage/protokoll/JJJJ-MM.log`, dort 
 
 ### Alben und Routen löschen
 
-In der Liste unter Alben bzw. Routen eine Zeile nach links wischen und **Löschen** gedrückt halten, bis der Balken voll ist. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.
+Ein Album löschst du nur in seinem Editor: ganz unten **Album löschen** gedrückt halten, bis der Balken voll ist. Eine Route löschst du genauso in ihrem Editor oder in der Liste: Zeile nach links wischen und **Löschen** gedrückt halten. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.
 
 ### Nickname und Personenauswahl
 

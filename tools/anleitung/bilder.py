@@ -105,7 +105,14 @@ async def r(pg, sel, nth=0):
     return dict(l=k['x'], t=k['y'], r=k['x'] + k['width'], b=k['y'] + k['height'], x=k['x'] + k['width'] / 2, y=k['y'] + k['height'] / 2)
 
 
-async def bild(pg, name, oben, unten, gesten, links=0, rechts=393):
+async def nur_bild(pg, name, oben, unten, links=0, rechts=393):
+    """Zweites Bild eines Schritts (gleicher Ausschnitt), erscheint zur zweiten Geste"""
+    oben, unten = max(0, round(oben)), min(852, round(unten))
+    roh = await pg.screenshot(clip=dict(x=links, y=oben, width=rechts - links, height=unten - oben), animations='allow')
+    Image.open(io.BytesIO(roh)).convert('RGB').save(ZIEL / f'{name}.webp', quality=80, method=6)
+
+
+async def bild(pg, name, oben, unten, gesten, links=0, rechts=393, b=None):
     """Ausschnitt speichern; Gesten in Seitenkoordinaten, werden auf den Ausschnitt umgerechnet"""
     oben, unten = max(0, round(oben)), min(852, round(unten))
     roh = await pg.screenshot(clip=dict(x=links, y=oben, width=rechts - links, height=unten - oben), animations='allow')
@@ -116,18 +123,25 @@ async def bild(pg, name, oben, unten, gesten, links=0, rechts=393):
         for k in list(g):
             if k in ('x', 'x2', 'l'): g[k] = round(g[k] - links, 1)
             elif k in ('y', 'y2', 'o'): g[k] = round(g[k] - oben, 1)
+            elif k == 'b': g[k] = [round(w - [links, oben, 0, 0, 0, 0][i], 1) for i, w in enumerate(g[k])]
             elif isinstance(g[k], float): g[k] = round(g[k], 1)
         aus.append(g)
-    MASSE[name] = dict(w=rechts - links, h=unten - oben, g=aus)
+    phasen = 1 + max([0] + [max(g['p']) if isinstance(g.get('p'), list) else g.get('p', 0) for g in gesten])
+    MASSE[name] = dict(w=rechts - links, h=unten - oben, g=aus, **({'p': phasen} if phasen > 1 else {}), **({'b': b} if b else {}))
     print('  ', name, rechts - links, unten - oben)
 
 
-tipp = lambda p, **k: dict(t='tipp', x=p['x'], y=p['y'], **k)
-rand = lambda p: dict(t='tipp', x=p['r'] - 42, y=p['y'])  # breite Knöpfe: rechts neben der Beschriftung
+tipp = lambda q, **k: dict(t='tipp', x=q['x'], y=q['y'], **k)  # Ring um ein Symbol
+def ziel(q, d=6, rx=12, **k):  # Rahmen um Knopf, Zeile oder Text
+    return dict(t='ziel', l=q['l'] - d, o=q['t'] - d, w=q['r'] - q['l'] + 2 * d, h=q['b'] - q['t'] + 2 * d, rx=rx, **k)
+halten = lambda q, **k: dict(t='halten', x=q['x'], y=q['y'], **k)
+mitte = lambda x, y, y2, **k: dict(t='mitte', x=x, y=y, y2=y2, **k)
+def bogen(cx, cy, rx, ry, von, bis, **k):  # Weg auf einem Breitenkreis der Kugel
+    a, b = np.radians(von), np.radians(bis)
+    return dict(t='zug', x=float(cx + rx * np.cos(a)), y=float(cy + ry * np.sin(a)), x2=float(cx + rx * np.cos(b)), y2=float(cy + ry * np.sin(b)), b=[cx, cy, rx, ry, von, bis], **k)
 zug = lambda x, y, x2, y2, **k: dict(t='zug', x=x, y=y, x2=x2, y2=y2, **k)
 zwei = lambda x, y, **k: dict(t='zwei', x=x, y=y, **k)
 nr = lambda x, y, n: dict(t='nr', x=x, y=y, n=n)
-rahmen = lambda p, d=5: dict(t='rahmen', l=p['l'] - d, o=p['t'] - d, w=p['r'] - p['l'] + 2 * d, h=p['b'] - p['t'] + 2 * d)
 
 
 async def finger(pg, art, x=0, y=0):
@@ -180,10 +194,9 @@ async def aufnahmen(L, N):
     # ----- Erste Schritte -----
     g = await L.konto()
     await gehe(g, '#/einstellungen')
-    k, f = await r(g, '.einst-anmelden'), await r(g, '.einst-form')
-    await bild(g, 'erste-anmelden', f['t'] + 2, k['b'] + 16, [rand(k)])
-    v = await r(g, '.einst-vergessen')
-    await bild(g, 'konto-vergessen', k['t'] - 90, v['b'] + 16, [tipp(dict(x=v['r'] + 20, y=v['y']))])
+    k, v = await r(g, '.einst-anmelden'), await r(g, '.einst-vergessen')
+    f = await r(g, '.einst-form')
+    await bild(g, 'konto-vergessen', f['t'] + 2, v['b'] + 18, [ziel(dict(v, t=v['y'] - 13, b=v['y'] + 13), 5)])
     await g.context.close()
 
     m = await L.konto('mia@beispiel.de')
@@ -191,7 +204,7 @@ async def aufnahmen(L, N):
       <img src="{B}assets/apple-touch-icon.png" style="width:84px;height:84px;border-radius:19px;box-shadow:0 3px 16px rgba(0,0,0,.18)"><div style="margin-top:9px;font-size:14px;color:#111">Pictures</div></div>""")
     await m.wait_for_timeout(500)
     i = await r(m, 'img')
-    await bild(m, 'erste-app', 0, 170, [tipp(i)])
+    await bild(m, 'erste-app', 0, 170, [ziel(i, 7, 25)])
     await m.context.close()
 
     m = await L.konto('mia@beispiel.de')
@@ -199,7 +212,7 @@ async def aufnahmen(L, N):
     l = await r(m, '.leiste')
     tabs = [await r(m, s) for s in ('.tab[data-k=zeit]', '.tab[data-k=globus]', '.tab[data-k=bogen]', '.plus', '.tab[data-k=einst]')]
     await m.add_style_tag(content='.ansichten{visibility:hidden}')
-    await bild(m, 'erste-leiste', l['t'] - 26, 852, [nr(t['x'], t['t'] - 10 if n != 4 else t['t'] - 14, n) for n, t in enumerate(tabs, 1)])
+    await bild(m, 'erste-leiste', l['t'] - 32, 852, [nr(t['x'], t['t'] - 14, n) for n, t in enumerate(tabs, 1)])
     await m.context.close()
 
     # ----- Weltkugel -----
@@ -207,7 +220,7 @@ async def aufnahmen(L, N):
     await gehe(m, '#/globus', 2500)
     gl = await r(m, '.globus')
     mx, my = 196, gl['y']
-    await bild(m, 'globus-drehen', my - 195, my + 195, [zug(mx + 80, my + 30, mx - 70, my + 30)])
+    await bild(m, 'globus-drehen', my - 195, my + 195, [bogen(mx, my, 187, 95, 42, 138)])  # entlang des Äquators, Blick von etwa 30° Nord
     await bild(m, 'globus-zoomen', my - 195, my + 195, [zwei(mx, my)])
     # Sammelpunkt mit mehreren Alben
     punkte = m.locator('.gpunkt:not(.hinten)')
@@ -216,11 +229,11 @@ async def aufnahmen(L, N):
         z = len((await punkte.nth(n).get_attribute('data-nrs') or '').split())
         if z > 1 and (best is None or z > best[0]): best = (z, n)
     p = await r(m, '.gpunkt:not(.hinten)', best[1])
-    await bild(m, 'globus-punkt', p['y'] - 110, p['y'] + 110, [tipp(p)])
+    await bild(m, 'globus-punkt', p['y'] - 110, p['y'] + 110, [tipp(p, r=17)])
     await m.touchscreen.tap(p['x'], p['y']); await m.wait_for_timeout(1600)
     bl, e = await r(m, '.blatt'), await r(m, '.blatt .eintrag')
     kopf = await r(m, '.blatt-kopf')
-    await bild(m, 'globus-liste', bl['t'] - 30, min(852, bl['t'] + 330), [tipp(dict(x=210, y=e['y'])), zug(262, kopf['y'], 262, kopf['y'] + 92)])
+    await bild(m, 'globus-liste', bl['t'] - 30, min(852, bl['t'] + 330), [ziel(dict(e, l=12, r=381), 0), zug(263, bl['t'] + 14, 263, bl['t'] + 130, p=1)])
     await m.context.close()
     # herangezoomt: neues Album mit Rand
     m = await L.konto('mia@beispiel.de')
@@ -232,23 +245,20 @@ async def aufnahmen(L, N):
     s = await r(m, '.glabel.ungesehen')
     y = min(max(s['y'], 260), 600)
     await bild(m, 'globus-neu', y - 100, y + 100, [])
-    z = await r(m, '.globus-zurueck')
-    await bild(m, 'globus-zurueck', z['t'] - 90, 852, [tipp(z)])
     await m.context.close()
 
     # ----- Zeitstrahl, Kacheln, Personen -----
     m = await L.konto('mia@beispiel.de')
     await gehe(m, '#/zeit', 5000)
-    u = await r(m, '.eintrag.ungesehen .punkt'); e = await r(m, '.eintrag', 1)
-    await bild(m, 'zeit', 72, 340, [rahmen(u, 8), tipp(dict(x=250, y=e['y']))])
+    e = await r(m, '.eintrag', 1)
+    await bild(m, 'zeit', 72, 340, [ziel(dict(e, l=78, r=382), -2)])
     await gehe(m, '#/bogen', 2500)
-    b0 = await r(m, '.bogen-foto .bild', 1)
-    await bild(m, 'kacheln', 72, 330, [tipp(b0)])
+    await bild(m, 'kacheln', 72, 330, [])
     k = await r(m, '.marke')
-    await bild(m, 'person-logo', 0, 130, [tipp(dict(x=k['r'] + 14, y=k['y']))])
+    await bild(m, 'person-logo', 0, 130, [ziel(dict(k, t=k['y'] - 17, b=k['y'] + 17), 8, 25)])
     await m.click('.marke'); await m.wait_for_timeout(500)
     e, me = await r(m, '.personen-eintrag', 1), await r(m, '.personen')
-    await bild(m, 'person-wahl', 0, me['b'] + 24, [tipp(e)])
+    await bild(m, 'person-wahl', 0, me['b'] + 24, [ziel(e, -3)])
     await m.context.close()
 
     # ----- Album -----
@@ -256,26 +266,35 @@ async def aufnahmen(L, N):
     await gehe(m, f"#/album/{N['lofoten']}/2", 2200)
     fo = await r(m, '.dia.an img, .spur img')
     bu = dict(t=fo['t'] - 14, b=fo['b'] + 14, y=fo['y'])
-    await bild(m, 'album-blaettern', bu['t'], bu['b'], [zug(290, bu['y'], 110, bu['y'])])
-    await bild(m, 'album-zoomen', bu['t'], bu['b'], [zwei(196, bu['y'])])
-    await bild(m, 'album-schliessen', bu['t'], bu['b'], [zug(196, bu['y'] - 110, 196, bu['y'] + 110)])
+    await bild(m, 'album-blaettern', bu['t'], bu['b'], [zug(300, bu['y'], 100, bu['y'], p=0), mitte(196.5, fo['t'], fo['b'], p=[1, 2]), tipp(dict(x=290, y=bu['y']), pf=1, r=26, p=1), tipp(dict(x=103, y=bu['y']), pf=-1, r=26, p=2)])
+    await bild(m, 'album-zoomen', bu['y'] - 150, bu['y'] + 150, [zwei(196, bu['y'])])
+    await bild(m, 'album-schliessen', bu['t'], bu['t'] + 400, [zug(196, bu['t'] + 120, 196, bu['t'] + 320)])
     i = await r(m, '.info-knopf'); re = await r(m, '.album-oben .icon-knopf', 1); te = await r(m, '.teilen-knopf')
-    await bild(m, 'album-info', 0, i['b'] + 70, [nr(i['x'], i['b'] + 14, 1), nr(re['x'], re['b'] + 14, 2), nr(te['x'], te['b'] + 14, 3)])
-    await bild(m, 'teilen-foto', 0, i['b'] + 70, [tipp(dict(x=te['x'], y=te['y'] + 30))])
+    await bild(m, 'album-info', 0, i['b'] + 36, [nr(i['x'], i['b'] + 14, 1), nr(re['x'], re['b'] + 14, 2), nr(te['x'], te['b'] + 14, 3)])
+    await bild(m, 'teilen-foto', 0, i['b'] + 24, [tipp(te)])
     await m.context.close()
 
     # ----- Routen -----
     m = await L.konto('mia@beispiel.de')
     await gehe(m, '#/globus', 1500)
     s = await r(m, '.modus')
-    await bild(m, 'route-schalter', 0, 120, [tipp(s)])
+    await bild(m, 'route-schalter', 0, 120, [ziel(s, 5, 30)])
     await m.context.close()
     m = await L.konto('mia@beispiel.de', 'routen')
-    await gehe(m, '#/reise/1', 2600)
+    await m.set_viewport_size(dict(width=393, height=620))
+    await gehe(m, '#/reise/1', 3600)
     ka, st = await r(m, '.reise-karte'), await r(m, '.reise-streifen')
-    await bild(m, 'route-karte', ka['t'], min(ka['b'], ka['t'] + 380), [zwei(196, ka['t'] + min(190, (ka['b'] - ka['t']) / 2))])
     fo = await r(m, '.reise-foto')
-    await bild(m, 'route-stopps', st['t'] - 4, min(852, st['b'] + 4), [tipp(dict(x=fo['x'], y=fo['y'] - 40)), zug(330, fo['y'] + 60, 200, fo['y'] + 60)])
+    # Karte und Fotos zusammen; zweites Bild nach dem Wischen: der Punkt auf der Karte ist weitergerückt
+    oben, unten = ka['t'], min(620, st['b'] + 4)
+    await nur_bild(m, 'route-stopps', oben, unten)
+    await finger(m, 'touchStart', 330, fo['y'])
+    for d in range(1, 12): await finger(m, 'touchMove', 330 - d * 17, fo['y']); await m.wait_for_timeout(16)
+    await finger(m, 'touchEnd'); await m.wait_for_timeout(1500)
+    f2 = await r(m, '.reise-foto', 1)
+    await nur_bild(m, 'route-stopps-2', oben, unten)
+    await gehe(m, '#/globus', 900); await gehe(m, '#/reise/1', 3600)
+    await bild(m, 'route-stopps', oben, unten, [zug(330, fo['y'], 130, fo['y'], p=0), ziel(f2, -4, p=1)], b='route-stopps-2')
     await m.context.close()
 
     # ----- Album erstellen -----
@@ -283,27 +302,33 @@ async def aufnahmen(L, N):
     await gehe(m, '#/bogen', 1500)
     p = await r(m, '.plus')
     await m.add_style_tag(content='.ansichten{visibility:hidden}')
-    await bild(m, 'neu-knopf', p['t'] - 40, 852, [tipp(p)])
+    await bild(m, 'neu-knopf', p['t'] - 40, 852, [tipp(p, r=33)])
     await m.click('.plus'); await m.wait_for_timeout(900)
     a, o0, o1 = await r(m, '.aktion-blatt'), await r(m, '.aktion-option', 0), await r(m, '.aktion-option', 1)
-    await bild(m, 'neu-album', a['t'] - 40, 852, [tipp(dict(x=300, y=o0['y']))])
-    await bild(m, 'neu-route', a['t'] - 40, 852, [tipp(dict(x=300, y=o1['y']))])
+    await bild(m, 'neu-album', a['t'] - 40, 852, [ziel(dict(o0, l=o0['l'] - 9, r=o0['r'] + 9), -2)])
+    await bild(m, 'neu-route', a['t'] - 40, 852, [ziel(dict(o1, l=o1['l'] - 9, r=o1['r'] + 9), -2)])
     await gehe(m, f"#/einstellungen/album/{N['bergen']}", 2200)
     roll = "y => { document.querySelector('.unterseite-scroll').scrollTop += y; }"
     await m.evaluate("document.querySelector('.fotos').scrollIntoView({block:'start'})"); await m.wait_for_timeout(500)
     up, g0 = await r(m, '.kachel.upload'), await r(m, '.k-griff', 0)
+    k0 = await r(m, '.kachel', 0)
     k1, fk, k4 = await r(m, '.kachel', 1), await r(m, '.foto-kopf'), await r(m, '.kachel.upload')
-    await bild(m, 'album-fotos', fk['t'] - 8, k4['b'] + 10, [tipp(dict(x=up['x'], y=up['b'] - 26))])
-    await bild(m, 'album-sortieren', fk['t'] - 8, k1['b'] + 10, [zug(g0['x'], g0['y'], g0['x'] + 128, g0['y'], halten=True)])
+    await bild(m, 'album-fotos', fk['t'] - 8, k4['b'] + 10, [ziel(up, -3), halten(await r(m, '.k-loeschen', 1), p=1)])
+    await bild(m, 'album-sortieren', fk['t'] - 8, k1['b'] + 10, [zug(k0['x'], k0['y'], k1['x'], k1['y'], halten=True)])
     await m.evaluate("document.querySelector('.segment-feld').scrollIntoView({block:'center'})"); await m.wait_for_timeout(400)
     sf = await r(m, '.segment-feld'); seg = [await r(m, '.segment label', n) for n in range(3)]
-    await bild(m, 'album-status', sf['t'] - 10, sf['b'] + 8, [nr(q['x'], q['t'] - 4, n) for n, q in enumerate(seg, 1)])
+    await bild(m, 'album-status', sf['t'] - 10, sf['b'] + 8, [nr(q['l'] + 15, q['y'], n) for n, q in enumerate(seg, 1)])
+    await m.evaluate("document.querySelector('.loesch-balken').scrollIntoView({block:'center'})"); await m.wait_for_timeout(400)
+    lb = await r(m, '.loesch-balken')
+    await finger(m, 'touchStart', lb['r'] - 60, lb['y']); await m.wait_for_timeout(650)
+    await bild(m, 'loeschen-album', lb['t'] - 26, lb['b'] + 26, [halten(dict(x=lb['r'] - 60, y=lb['y']))])
+    await finger(m, 'touchEnd'); await m.wait_for_timeout(400)
 
     # ----- Route erstellen -----
     await gehe(m, '#/einstellungen/reise/1', 2200)
     await m.evaluate("document.querySelectorAll('.stopp')[1].scrollIntoView({block:'center'})"); await m.wait_for_timeout(400)
     s1, nk = await r(m, '.stopp', 1), await r(m, '.stopp >> nth=1 >> .notiz-knopf')
-    await bild(m, 'stopp-karte', s1['t'] - 12, s1['b'] + 12, [tipp(nk)])
+    await bild(m, 'stopp-karte', s1['t'] - 12, s1['b'] + 12, [tipp(nk), halten(await r(m, '.stopp >> nth=1 >> .gefahr'), p=1)])
     h0 = await r(m, '.stopp >> nth=1 >> .stopp-zeile .stopp-nr')
     await finger(m, 'touchStart', h0['x'], h0['y']); await m.wait_for_timeout(650)
     for d in range(1, 9): await finger(m, 'touchMove', h0['x'], h0['y'] + d * 4); await m.wait_for_timeout(25)
@@ -312,6 +337,9 @@ async def aufnahmen(L, N):
     letzte = await r(m, '.stopp', 3)
     await bild(m, 'stopp-sortieren', ss['t'] - 14, letzte['b'] + 16, [zug(h0['x'], zi['y'] + 8, h0['x'], zi['y'] + 80, halten=True)])
     await finger(m, 'touchEnd'); await m.wait_for_timeout(500)
+    await m.evaluate("document.querySelector('.segment-feld').scrollIntoView({block:'center'})"); await m.wait_for_timeout(400)
+    sf = await r(m, '.segment-feld'); seg = [await r(m, '.segment label', n) for n in range(2)]
+    await bild(m, 'route-status', sf['t'] - 10, sf['b'] + 8, [nr(q['l'] + 18, q['y'], n) for n, q in enumerate(seg, 1)])
     await m.context.close()
 
     # ----- Teilen, Löschen -----
@@ -319,29 +347,43 @@ async def aufnahmen(L, N):
     await gehe(m, '#/einstellungen/freigaben', 1800)
     ne, ta = await r(m, '.kopfzeile .knopf'), await r(m, '.f-tabelle')
     ko, bx = await r(m, '.f-kopieren'), await r(m, '.f-tabelle input[type=checkbox]')
-    await bild(m, 'teilen-neu', ne['t'] - 12, ne['b'] + 16, [tipp(dict(x=ne['l'] + 6, y=ne['b'] - 2))])
-    await bild(m, 'teilen-tabelle', ta['t'] - 6, ta['b'] + 6, [nr(bx['x'] - 24, bx['y'], 1), nr(ko['l'] - 2, ko['t'], 2)])
-    await gehe(m, '#/einstellungen/alben', 1800)
-    w = await r(m, '.wisch', 1)
-    await finger(m, 'touchStart', 330, w['y'])
-    for d in range(1, 12): await finger(m, 'touchMove', 330 - d * 15, w['y']); await m.wait_for_timeout(16)
-    await finger(m, 'touchEnd'); await m.wait_for_timeout(700)
-    lk, w0, w2 = await r(m, '.wisch.offen .loeschen'), await r(m, '.wisch', 0), await r(m, '.wisch', 2)
+    await bild(m, 'freigabe-neu', ne['t'] - 16, ne['b'] + 18, [ziel(ne, 5, 40)])
+    await bild(m, 'freigabe-tabelle', ta['t'] - 6, ta['b'] + 6, [nr(bx['x'] - 24, bx['y'], 1), nr(ko['l'] - 2, ko['t'], 2)])
+    async def wischen(seite, nth):
+        await gehe(m, seite, 1800)
+        w = await r(m, '.wisch', nth)
+        zeilen = await m.locator('.wisch').count()
+        oben, unten = (await r(m, '.wisch', 0))['t'], (await r(m, '.wisch', min(2, zeilen - 1)))['b']
+        if zeilen == 1: oben, unten = w['t'] - 1, w['b'] + 16
+        return w, oben, unten
 
-    tk = await r(m, '.wisch.offen .teilen')
-    await bild(m, 'teilen-zeile', w0['t'], w2['b'], [zug(150, w['y'], 40, w['y']), tipp(dict(x=tk['r'] - 12, y=tk['b'] - 6))])
-    # Löschen: Balken halb gefüllt, während der Finger liegt
+    async def auf(w):
+        await finger(m, 'touchStart', 330, w['y'])
+        for d in range(1, 12): await finger(m, 'touchMove', 330 - d * 15, w['y']); await m.wait_for_timeout(16)
+        await finger(m, 'touchEnd'); await m.wait_for_timeout(800)
+
+    w, oben, unten = await wischen('#/einstellungen/alben', 1)
+    await nur_bild(m, 'teilen-zeile', oben, unten)
+    await auf(w); tk = await r(m, '.wisch.offen .teilen')
+    await nur_bild(m, 'teilen-zeile-2', oben, unten)
+    await m.touchscreen.tap(150, 105); await m.wait_for_timeout(700)
+    await bild(m, 'teilen-zeile', oben, unten, [zug(345, w['y'], 160, w['y'], p=0), ziel(tk, -5, p=1)], b='teilen-zeile-2')
+    w, oben, unten = await wischen('#/einstellungen/reisen', 0)
+    await nur_bild(m, 'loeschen-route', oben, unten)
+    await auf(w); lk = await r(m, '.wisch.offen .loeschen')
+    # Balken halb gefüllt, während der Finger liegt
     await finger(m, 'touchStart', lk['x'], lk['y']); await m.wait_for_timeout(700)
-    await bild(m, 'loeschen', w0['t'], w2['b'], [tipp(dict(x=lk['x'], y=lk['y']))])
-    await finger(m, 'touchEnd'); await m.wait_for_timeout(400)
+    await nur_bild(m, 'loeschen-route-2', oben, unten)
+    await finger(m, 'touchEnd'); await m.wait_for_timeout(600); await m.touchscreen.tap(150, 105); await m.wait_for_timeout(700)
+    await bild(m, 'loeschen-route', oben, unten, [zug(345, w['y'], 160, w['y'], p=0), halten(lk, p=1)], b='loeschen-route-2')
 
     # ----- Konto, Mitteilungen -----
     await gehe(m, '#/einstellungen/konto', 1800)
     nk, nf = await r(m, '.formular .knopf', 0), await r(m, '.formular .feld', 0)
-    await bild(m, 'konto-nickname', nf['t'] - 8, nk['b'] + 14, [rand(nk)])
+    await bild(m, 'konto-nickname', nf['t'] - 8, nk['b'] + 14, [ziel(nk, 5, 40)])
     await gehe(m, '#/einstellungen/benachrichtigungen', 1800)
     sl, s2 = await r(m, '.schalter-liste'), await r(m, '.schalter-zeile .zs', 2)
-    await bild(m, 'konto-mitteilungen', sl['t'] - 4, min(sl['b'] + 6, 852), [tipp(s2)])
+    await bild(m, 'konto-mitteilungen', sl['t'] - 4, min(sl['b'] + 6, 852), [ziel(s2, 6, 30)])
     await m.context.close()
 
     # ----- Admin -----
@@ -350,19 +392,20 @@ async def aufnahmen(L, N):
     e = a.locator('.formular > .knopf').first
     await a.locator('.formular .feld input').first.fill('Lena')
     ke, fe = await r(a, '.formular > .knopf'), await r(a, '.formular .feld')
-    await bild(a, 'admin-einladen', fe['t'] - 8, ke['b'] + 14, [rand(ke)])
+    await bild(a, 'admin-einladen', fe['t'] - 8, ke['b'] + 14, [ziel(ke, 5, 40)])
     zeilen = a.locator('a.konto-zeile')
     await zeilen.nth(1).scroll_into_view_if_needed(); await a.evaluate(roll, 400); await a.wait_for_timeout(400)
     z0, z1, z2 = await r(a, 'a.konto-zeile', 0), await r(a, 'a.konto-zeile', 1), await r(a, 'a.konto-zeile', 2)
-    await bild(a, 'admin-konten', z0['t'], z2['b'] + 2, [tipp(dict(x=300, y=z1['y'])), zug(350, z2['y'], 230, z2['y'])])
+    await bild(a, 'admin-konten', z0['t'], z2['b'] + 2, [ziel(dict(z1, l=10, r=383), -3), zug(345, z2['y'], 160, z2['y'], p=1)])
     await gehe(a, '#/einstellungen/ueber', 1500)
     be = await r(a, '.unterseite-bearbeiten')
-    await bild(a, 'admin-infoseite', 0, 180, [tipp(dict(x=be['l'] + 2, y=be['b'] - 8))])
+    await bild(a, 'admin-infoseite', 0, 180, [ziel(dict(be, t=be['y'] - 13, b=be['y'] + 13), 7, 20)])
     await a.context.close()
 
 
 async def main():
     ZIEL.mkdir(parents=True, exist_ok=True)
+    for alt in ZIEL.glob('*.webp'): alt.unlink()
     tmp = Path(tempfile.mkdtemp(prefix='anleitung-'))
     seite = tmp / 'website'
     shutil.copytree(WURZEL / 'website', seite, ignore=shutil.ignore_patterns('storage', 'media', 'data', 'anleitung'))
