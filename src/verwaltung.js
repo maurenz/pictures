@@ -2,6 +2,7 @@
 import { geoOrthographic, geoPath } from 'd3-geo';
 import { feature, merge } from 'topojson-client';
 import { exifLesen } from './exif.js';
+import { netzGrund, netzSeite, netzText } from './netz.js';
 import { feder, fortschrittRing, gedrueckt, gummi, halteBalken, halteSymbol, jetztAusfuehren, klappen, mitAuge, mitRing, rueckgaengig, rutschen, segmentFlaeche, tempoMesser, ziehSchalter } from './bewegung.js';
 
 const MON = ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEZ'];
@@ -194,12 +195,13 @@ async function api(aktion, { daten, methode, query, bleibt = false } = {}) {
   let r;
   const lauf = fetch(url, opt);
   if (['album_speichern', 'reise_speichern'].includes(aktion)) { SPEICHERT.add(lauf); lauf.catch(() => {}).finally(() => SPEICHERT.delete(lauf)); }
-  try { r = await lauf; } catch { throw new ApiFehler('Keine Verbindung zum Server.', 0); }
+  try { r = await lauf; } catch { throw new ApiFehler(netzText(), 0); }
   let j = null;
   try { j = await r.json(); } catch { /* leer */ }
   if (!r.ok || !j || !j.ok) {
     if (r.status === 401) { setTimeout(() => zeigen(ZIEL, AKTUELL), 50); }
-    throw new ApiFehler((j && j.fehler) || `Fehler ${r.status}`, r.status);
+    // Antwort ohne unser Format: Störung auf dem Server oder die Anmeldeseite eines WLANs
+    throw new ApiFehler((j && j.fehler) || netzText(r.status), j ? r.status : r.ok ? 0 : r.status);
   }
   return aktion === 'daten' ? ohneAusstehende(j) : j;
 }
@@ -1849,7 +1851,21 @@ async function zeigen(ziel, ansicht) {
     else if (s.startsWith('info-')) infoseiteAnsicht(s.slice(5));
     else listeAnsicht();
   } catch (err) {
-    if (ZIEL === ziel) seite(h('div', { class: 'login' }, h('h1', { text: 'Fehler' }), h('p', { text: err.message })));
+    if (ZIEL !== ziel) return;
+    if (err.code !== 0 && !(err.code >= 500)) { seite(h('div', { class: 'login' }, h('h1', { text: 'Fehler' }), h('p', { text: err.message }))); return; }
+    // ohne Verbindung: dieselbe Seite wie in den Ansichten, sie versucht es von selbst weiter
+    const n = netzSeite(netzGrund(err.code), () => nochmal());
+    let laeuft = false;
+    const nochmal = async () => {
+      if (laeuft || ZIEL !== ziel || !n.el.isConnected) return;
+      laeuft = true;
+      try { await api('status'); } catch (e) { n.setzen(netzGrund(e.code)); laeuft = false; return; }
+      await n.fertig();
+      if (ZIEL === ziel && n.el.isConnected) zeigen(ziel, ansicht);
+    };
+    seite(n.el);
+    const uhr = setInterval(() => { if (!n.el.isConnected) { clearInterval(uhr); removeEventListener('online', nochmal); } else if (!document.hidden) nochmal(); }, 10000);
+    addEventListener('online', nochmal);
   }
 }
 
@@ -1866,6 +1882,7 @@ addEventListener('beforeunload', e => { if (ungespeichert) { if (sofortSpeichern
    Gerät dasselbe Album oder dieselbe Route geändert, den Editor mit dem neuen Stand zeichnen, solange hier nichts offen ist */
 const offenSichern = () => { if (ungespeichert && sofortSpeichern) sofortSpeichern(); };
 addEventListener('pagehide', offenSichern);
+addEventListener('online', offenSichern); // ohne Internet liegen Gebliebenes nachholen
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { offenSichern(); return; }
   const hier = AKTUELL, ziel = ZIEL;
@@ -1884,7 +1901,8 @@ document.addEventListener('visibilitychange', async () => {
   } catch { /* offline: beim nächsten Mal */ }
 });
 
-window.Verwaltung = { zeigen, verlassen, abschliessen: jetztAusfuehren };
+const beschaeftigt = () => ungespeichert || SPEICHERT.size > 0 || AUSSTEHEND.size > 0 || !!(darfAuffrischen && !darfAuffrischen());
+window.Verwaltung = { zeigen, verlassen, beschaeftigt, abschliessen: jetztAusfuehren };
 
 /* Regionen (übergeordnete Verwaltungsebenen) fehlender Orte still im Hintergrund nachtragen */
 let regionenLaeuft = false;

@@ -116,6 +116,12 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
 - Alben, Routen und Konten werden nur ganz unten in ihrem Editor gelöscht (`loeschBalken()`), nie in der Liste. Freigabelinks und Einladungen haben keinen Editor: kleiner Löschbalken direkt am Eintrag.
 - Anleitungsbilder: Rahmen nur über `ziel((seite, selektor))` in `tools/anleitung/bilder.py`. Form und Rundung kommen aus dem Element, Abstand überall `ABSTAND`; `inhalt=True` für Ziele ohne sichtbare Fläche. Nie von Hand vermessen.
 - Fotos sortieren: am Griff sofort, sonst nach einer Sekunde Halten.
+- Ohne Internet: `website/sw.js` hält das Grundgerüst (`huelle-<version>`, für alle) und in der installierten App (`puffern`) Daten, Fotos (300 große, 1500
+  Vorschaubilder, 30 Tage; Merkzettel in `merk`). `admin/` wird nie gepuffert. Gepufferte Daten tragen `X-Puffer` (netz, server, langsam) und `X-Zeit`.
+  Abmelden und eine beendete Freigabe (404) leeren den Puffer. `src/netz.js`: Seite mit der Murmel, immer dieselbe Animation, nur die Notiz (`NOTIZ`) folgt
+  dem Grund (`netzGrund`). Ob das WLAN kein Internet hat oder der Server aus ist, kann der Browser nicht unterscheiden.
+- Neue Fassungen: das Hochladen setzt die Version in `index.html` und `sw.js` und lädt beide zuletzt hoch. `versionPruefen()` vergleicht mit `sw.js` und lädt
+  neu, wenn nichts offen ist. Beim Testen immer ein frisches Browserprofil verwenden, mit Version `dev` bleiben Dateien sonst im Grundgerüst liegen.
 - Speichern in den Editoren: nur geänderte Felder senden (`nurGeaendert`), der Server ändert bei vorhandenen Alben/Routen nur, was im Aufruf steht. Nie den
   ganzen Datensatz senden: ein zweites Gerät mit altem Stand setzte sonst den Status zurück. `api('daten')` wartet auf laufende Speicherungen (`SPEICHERT`);
   beim Wechsel in den Hintergrund wird sofort gesichert, bei der Rückkehr der offene Editor aufgefrischt.

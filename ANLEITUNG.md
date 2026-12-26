@@ -160,6 +160,14 @@ Dieselben Zeilen liegen auf dem Server in `storage/protokoll/JJJJ-MM.log`, dort 
 
 „An Mailserver übergeben“ heißt: Der Mailserver hat die Nachricht angenommen. Ob sie im Posteingang oder im Spam-Ordner landet, entscheidet der Anbieter der empfangenden Person.
 
+### Ohne Internet
+
+Kopf, Menü und Einstellungen erscheinen auch ohne Internet, sobald die Seite einmal mit Verbindung geöffnet war. Als App auf dem Home-Bildschirm zeigt sie außerdem die Albenliste, Weltkugel, Routen und zuletzt angesehene Fotos (die letzten 300 großen, höchstens 30 Tage). Oben steht dann **Offline**, ein Tipp darauf nennt den Stand. Hochladen, Bearbeiten und Löschen brauchen Internet. Abmelden entfernt alles Gepufferte vom Gerät.
+
+Ist nichts gepuffert, erscheint die Seite mit der Murmel. Die Notiz nennt den Grund: **Kein Internet**, **Keine Verbindung** (Website nicht erreichbar oder WLAN ohne Internet), **Dauert länger** oder **Problem auf der Website**. Sobald es wieder geht, lädt die Seite von selbst.
+
+Neue Fassungen lädt die App selbst, sobald nichts Ungespeichertes offen ist.
+
 ### Alben und Routen löschen
 
 Alben und Routen löschst du nur in ihrem Editor: ganz unten **Album löschen** oder **Route löschen** gedrückt halten, bis der Balken voll ist. In den Listen führt Wischen nach links nur zu **Teilen**. Wer vorher loslässt, löscht nichts. Danach geht sechs Sekunden lang **Rückgängig**.

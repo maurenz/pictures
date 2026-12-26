@@ -414,6 +414,35 @@ html.reise-offen { overflow: hidden; }
 .kurzhinweis { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 90; width: max-content; max-width: min(88vw, 460px); padding: 12px 18px; border-radius: 10px; background: #111; color: #fff; font-size: 15px; line-height: 1.4; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
 .kurzhinweis.an { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- Ohne Internet (src/netz.js) ---------- */
+.netz-seite { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 32px; text-align: center; background: var(--weiss); }
+#haupt > .netz-seite { position: fixed; z-index: 15; inset: calc(var(--kopf) + env(safe-area-inset-top)) 0 0; padding-bottom: var(--leiste); }
+html.in-einst #haupt > .netz-seite { display: none; }
+.unterseite .netz-seite { min-height: 70vh; }
+.netz-seite svg { flex: none; width: 340px; max-width: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+.netz-seite circle { fill: var(--orange); stroke: none; }
+.netz-seite .nz-boden { stroke: #d9d9d9; stroke-width: 2; }
+.netz-seite h2 { margin: 30px 0 12px; font-size: 38px; font-weight: 200; line-height: 1.1; letter-spacing: -.01em; }
+.netz-seite p { margin: 0; max-width: 300px; min-height: 48px; font-size: 17px; line-height: 1.4; color: #5c5c5c; text-wrap: balance; }
+.netz-seite button[type] { margin-top: 26px; min-width: 200px; height: 48px; padding: 0 24px; border: 1.5px solid var(--schwarz); border-radius: 99px; font-size: 16px; font-weight: 600; }
+.netz-seite button:disabled { opacity: .5; }
+.nz-sucht { transition: opacity .25s ease; }
+.nz-da { opacity: 0; }
+.netz-seite.da .nz-sucht { opacity: 0; }
+.netz-seite.da .nz-da { opacity: 1; }
+.netz-seite.da .nz-da path { stroke-dasharray: 100; animation: nz-ring .7s var(--ease) both; }
+.netz-seite.da .nz-da circle { transform-box: fill-box; transform-origin: center; animation: nz-punkt .55s .5s cubic-bezier(.3, 1.9, .5, 1) both; }
+@keyframes nz-ring { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes nz-punkt { from { transform: scale(0); } to { transform: scale(1); } }
+@media (max-height: 700px) { .netz-seite svg { width: 250px; } .netz-seite h2 { margin-top: 18px; font-size: 32px; } .netz-seite button[type] { margin-top: 14px; } }
+@media (prefers-reduced-motion: reduce) { .netz-seite.da .nz-da * { animation: none; } }
+/* gepufferter Stand: kleines Schild im Kopf */
+.netz-pille { flex: none; margin-left: auto; height: 30px; padding: 0 11px; border-radius: 15px; background: #efefef; color: #444; font-size: 13px; font-weight: 600; position: relative; }
+.netz-pille::after { content: ''; position: absolute; inset: -8px; }
+/* Foto liegt nicht im Puffer */
+html.ohne-netz .dia.fehlt .rahmen { position: relative; }
+html.ohne-netz .dia.fehlt .rahmen::after { content: 'Foto nur mit Internet'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 9px 16px; border-radius: 99px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 15px; white-space: nowrap; }
+
 /* ---------- Anleitung ---------- */
 .einst-anleitung { margin-top: 18px; }
 .anleitung h1 { margin-bottom: 14px; }

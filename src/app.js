@@ -1,6 +1,7 @@
 /* Foto-Portfolio · öffentliche Website */
 import { anleitungBauen } from './anleitung.js';
 import { blattFeder, feder, gummi, linieZeichnen, mitAuge, mitRing, pfeilZieht, staffeln, teilStrecke, tempoMesser, ziehSchalter, zumHaken } from './bewegung.js';
+import { NOTIZ, netzGrund, netzSeite, netzText } from './netz.js';
 import { geoOrthographic, geoPath, geoDistance, geoInterpolate, geoContains, geoCentroid } from 'd3-geo';
 import { feature, merge } from 'topojson-client';
 import ISO from './iso.json';
@@ -74,30 +75,46 @@ function freigabeSchluessel() {
   return gemerkt && FREIGABE_MUSTER.test(gemerkt) ? gemerkt : null;
 }
 
+/* Zustand der Verbindung: grund '' = alles frisch, sonst Schlüssel aus NOTIZ; stand = Zeit des gezeigten Puffers */
+const NETZ = { grund: '', stand: 0, hinweis: '' };
+
+async function datenHolen(url) {
+  let r;
+  try { r = await fetch(url, { cache: 'no-cache' }); } catch { NETZ.grund = netzGrund(); return null; }
+  if (r.status === 404) return 404;
+  if (!r.ok) { NETZ.grund = netzGrund(r.status); return null; }
+  let d;
+  try { d = await r.json(); } catch { NETZ.grund = netzGrund(); return null; } // z. B. Anmeldeseite eines WLANs
+  const puffer = r.headers.get('X-Puffer'); // vom Service Worker: letzter Stand statt frischer Daten
+  NETZ.grund = !puffer ? '' : puffer === 'netz' ? netzGrund() : puffer;
+  NETZ.stand = puffer ? Number(r.headers.get('X-Zeit')) : 0;
+  NETZ.url = url;
+  return d;
+}
+
+/* null: gerade nicht zu bekommen, NETZ.grund sagt warum */
 async function datenLaden() {
   // angemeldet (Besitzeransicht): alle Alben, unabhängig von der Adresse, mit der die Seite geöffnet wurde
   const besitzer = speicher.lies('besitzer');
   if (besitzer && FREIGABE_MUSTER.test(besitzer)) {
-    try {
-      const r = await fetch(`data/f/${besitzer}.json`, { cache: 'no-cache' });
-      if (r.ok) { app.besitzer = true; return await r.json(); }
-      if (r.status === 404) speicher.weg('besitzer'); // Passwort gewechselt: Ansicht beendet
-    } catch { /* weiter wie ohne Anmeldung */ }
+    app.besitzer = true;
+    const d = await datenHolen(`data/f/${besitzer}.json`);
+    if (d !== 404) return d;
+    speicher.weg('besitzer'); // Passwort gewechselt: Ansicht beendet
+    app.besitzer = false;
+    NETZ.hinweis = 'Die Anmeldung ist abgelaufen. Bitte neu anmelden.';
   }
   const schluessel = freigabeSchluessel();
   if (schluessel) {
-    try {
-      const r = await fetch(`data/f/${schluessel}.json`, { cache: 'no-cache' });
-      if (r.ok) return await r.json();
-      // Freigabe gelöscht oder erneuert: vergessen und die öffentliche Seite zeigen
-      if (r.status === 404) speicher.weg('freigabe');
-    } catch { /* weiter mit der öffentlichen Seite */ }
+    const d = await datenHolen(`data/f/${schluessel}.json`);
+    if (d !== 404) return d;
+    // Freigabe gelöscht oder erneuert: vergessen und die öffentliche Seite zeigen
+    speicher.weg('freigabe');
+    NETZ.hinweis = 'Dieser Link gilt nicht mehr. Du siehst die öffentlichen Alben.';
   }
-  try {
-    const r = await fetch('data/site.json', { cache: 'no-cache' });
-    if (r.ok) return await r.json();
-  } catch { /* leer */ }
-  return null;
+  const d = await datenHolen('data/site.json');
+  if (d === 404) { NETZ.grund = ''; return { alben: [], seiten: {} }; } // noch nichts veröffentlicht
+  return d;
 }
 
 /* ================================================================== */
@@ -1657,8 +1674,8 @@ function personenMenueEinrichten() {
   };
   app.markeSetzen();
   // nur mit mindestens zwei Personen gibt es etwas zu wählen; sonst bleibt das Logo ein Link zur Startseite
-  if (personenListe().length < 2) return;
   marke.addEventListener('click', e => {
+    if (personenListe().length < 2 && app.ansicht !== 'einst') return;
     if (app.ansicht === 'einst') { e.preventDefault(); location.hash = '#/globus'; return; }
     e.preventDefault();
     if (app.personenMenue) personenMenueSchliessen(); else personenMenueZeigen(marke);
@@ -1702,6 +1719,21 @@ function personSetzen(id) {
   if (id) speicher.schreib('person', String(id)); else speicher.weg('person');
   app.markeSetzen();
   datenFiltern();
+  ansichtenNeu();
+}
+
+/* frische Daten übernehmen, ohne die Seite neu zu laden */
+function datenSetzen(neu) {
+  DATEN = neu;
+  const gemerkt = Number(speicher.lies('person'));
+  app.person = personenListe().some(p => p.id === gemerkt) ? gemerkt : null;
+  app.markeSetzen();
+  datenFiltern();
+  ansichtenNeu();
+  if (app.ansicht === 'einst') ansichtSetzen('einst');
+}
+
+function ansichtenNeu() {
   // alle Ansichten mit den gefilterten Daten neu
   blattSchliessen();
   app.auswahl = null;
@@ -1805,7 +1837,7 @@ function ansichtSetzen(neu) {
 /* Verwaltung ansprechen (Anmelden, Abmelden): erst Sitzungsschlüssel holen, dann senden */
 async function verwaltung(aktion, daten) {
   let s;
-  try { s = await (await fetch('admin/api.php?aktion=status', { credentials: 'same-origin', cache: 'no-store' })).json(); } catch { throw new Error('Keine Verbindung zum Server.'); }
+  try { s = await (await fetch('admin/api.php?aktion=status', { credentials: 'same-origin', cache: 'no-store' })).json(); } catch { throw new Error(netzText()); }
   if (!s || !s.eingerichtet) throw new Error('Die Verwaltung ist noch nicht eingerichtet.');
   const r = await fetch(`admin/api.php?aktion=${aktion}`, {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
@@ -1846,6 +1878,7 @@ function einstellungenBauen() {
       await Promise.race([pushTrennen().catch(() => {}), new Promise(ok => setTimeout(ok, 2000))]);
       speicher.weg('besitzer');
       speicher.weg('ich');
+      await pufferLeeren();
       location.reload();
     } });
     el.append(...[h('p', { class: 'einst-status', text: ich && ich.nick ? `Angemeldet als ${ich.nick}` : 'Angemeldet' }), anleitung,
@@ -3319,7 +3352,8 @@ function kleineAntworten() {
     const k = e.target instanceof Element && e.target.closest('.seite-zurueck, .zurueck-pfeil, .globus-zurueck, .album-zurueck-oben, .reise-kopf .icon-knopf');
     if (k) pfeilZieht(k);
   }, true);
-  for (const t of ['load', 'error']) document.addEventListener(t, e => { if (e.target instanceof HTMLImageElement) e.target.classList.remove('schimmert'); }, true);
+  document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) e.target.classList.remove('schimmert'); }, true);
+  document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) bildFehlt(e.target); }, true);
 }
 
 function gestenSperren() {
@@ -3345,6 +3379,121 @@ function hochformatSperren() {
   } catch { /* nicht unterstützt */ }
 }
 
+/* ---------- Ohne Internet ---------- */
+
+/* Anzeige passend zu NETZ.grund: ohne Daten die Seite mit der Murmel, mit gepufferten Daten nur ein kleines Schild im Kopf */
+function netzZeigen(grund = NETZ.grund) {
+  document.documentElement.classList.toggle('ohne-netz', !!NETZ.grund);
+  if (app.leer) {
+    if (!app.netzSeite) { app.netzSeite = netzSeite(grund || 'laedt', () => netzPruefen()); document.querySelector('#haupt').append(app.netzSeite.el); }
+    else app.netzSeite.setzen(grund || 'laedt');
+  }
+  const an = !app.leer && !!NETZ.grund;
+  if (an && !app.netzPille) {
+    app.netzPille = h('button', { class: 'netz-pille', type: 'button', onclick: () => {
+      const z = NETZ.stand ? new Date(NETZ.stand) : null;
+      hinweisZeigen(`${NOTIZ[NETZ.grund || 'offline'][0]}.${z ? ` Du siehst den Stand vom ${z.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}, ${z.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` : ' Schon Geladenes bleibt sichtbar.'}`, true);
+      netzPruefen();
+    } });
+    app.modusKnopf.before(app.netzPille);
+  }
+  if (an) app.netzPille.textContent = { langsam: 'Langsam', server: 'Gestört' }[NETZ.grund] || 'Offline';
+  else if (app.netzPille) { app.netzPille.remove(); app.netzPille = null; }
+}
+
+/* Verbindung prüfen, Anzeige anpassen und frische Daten übernehmen. laden: bereits laufende Anfrage */
+let pruefung = null;
+function netzPruefen(laden) {
+  pruefung = pruefung || (async () => {
+    const warOhne = !!NETZ.grund;
+    // nichts da und es zieht sich: Bescheid sagen, weiter warten
+    const lang = setTimeout(() => { if (app.leer && app.netzSeite) app.netzSeite.setzen('langsam'); }, 7000);
+    const neu = await (laden || datenLaden());
+    clearTimeout(lang);
+    if (!neu) { netzZeigen(); return; }
+    if (app.leer) {
+      if (app.netzSeite && !NETZ.grund && app.ansicht !== 'einst') await app.netzSeite.fertig();
+      app.leer = false;
+      datenSetzen(neu);
+      if (app.netzSeite) { app.netzSeite.el.remove(); app.netzSeite = null; }
+      if (app.direkt) { if (app.ansicht !== 'einst') location.hash = app.direkt; app.direkt = ''; }
+      netzZeigen();
+      pufferAn();
+      ungesehenLaden();
+      return;
+    }
+    netzZeigen();
+    if (NETZ.grund) return;
+    if (neu.erzeugt !== DATEN.erzeugt && !app.album && !app.unterseite && !app.reise && !app.aktion) datenSetzen(neu);
+    bilderNeu();
+    if (warOhne) { hinweisZeigen('Wieder verbunden.'); ungesehenLaden(); }
+  })().finally(() => { pruefung = null; });
+  return pruefung;
+}
+
+/* Fotos, die nicht zu laden waren: Farbfläche statt Fehlerzeichen, sobald die Verbindung steht neuer Versuch */
+const LEERBILD = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function bildFehlt(img) {
+  img.classList.remove('schimmert');
+  const src = img.getAttribute('src') || '';
+  if (img.fehlt || !src.startsWith('media/')) return;
+  img.fehlt = { src, srcset: img.getAttribute('srcset') };
+  img.removeAttribute('srcset');
+  img.src = LEERBILD;
+  const dia = img.closest('.dia');
+  if (dia) dia.classList.add('fehlt');
+  if (!NETZ.grund) netzPruefen(); // die Verbindung ist womöglich unbemerkt weg
+}
+function bilderNeu() {
+  const alle = [...document.images, ...(app.album ? [...app.album.diaCache.values()].map(d => d.img) : [])];
+  for (const img of new Set(alle)) {
+    if (!img.fehlt) continue;
+    const { src, srcset: satz } = img.fehlt;
+    img.fehlt = null;
+    if (satz) img.setAttribute('srcset', satz);
+    img.src = src;
+    const dia = img.closest('.dia');
+    if (dia) dia.classList.remove('fehlt');
+  }
+}
+
+/* zuletzt Angesehenes nur in der installierten App puffern; beim Abmelden wieder entfernen */
+async function pufferAn() {
+  if (!STANDALONE || app.leer || !('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.ready;
+  if (reg.active) reg.active.postMessage({ art: 'puffern', daten: NETZ.url ? new URL(NETZ.url, location.origin + location.pathname.replace(/[^/]*$/, '')).href : '' });
+}
+async function pufferLeeren() {
+  try {
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+    if (!reg || !reg.active) return;
+    await new Promise(ok => { const k = new MessageChannel(); k.port1.onmessage = ok; setTimeout(ok, 2000); reg.active.postMessage({ art: 'leeren' }, [k.port2]); });
+  } catch { /* nichts gepuffert */ }
+}
+
+/* ---------- Neue Fassung der App: selbst neu laden, sobald nichts offen ist ---------- */
+
+let neueVersion = '', beruehrt = Date.now();
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { beruehrt = Date.now(); }, { passive: true, capture: true });
+async function versionPruefen(zurueck = false) {
+  try {
+    const m = /VERSION = '([^']+)'/.exec(await (await fetch('sw.js', { cache: 'no-store' })).text());
+    if (m && m[1] !== VERSION) neueVersion = m[1];
+  } catch { return; }
+  if (!neueVersion || NETZ.grund || app.album || app.aktion) return;
+  // je Fassung nur ein Versuch, sonst lädt die Seite bei einem halben Update im Kreis
+  let schon = '';
+  try { schon = sessionStorage.getItem('neuGeladen'); } catch { return; }
+  if (schon === neueVersion) return;
+  if (!zurueck && Date.now() - beruehrt < 60000) return; // nicht mitten in der Benutzung
+  const tippt = document.activeElement && document.activeElement.matches('input, textarea, select');
+  if (tippt || [...document.querySelectorAll('.einst-form input')].some(f => f.value)) return;
+  if (window.Verwaltung && window.Verwaltung.beschaeftigt()) return;
+  try { sessionStorage.setItem('neuGeladen', neueVersion); } catch { return; }
+  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch { /* lädt auch so */ }
+  location.reload();
+}
+
 async function start() {
   hochformatSperren();
   gestenSperren();
@@ -3360,7 +3509,15 @@ async function start() {
   // Beim Laden immer mit dem Globus beginnen (Direktlinks auf Alben und Textseiten bleiben erhalten)
   const ziel = location.hash.replace(/^#\/?/, '').split('/')[0];
   if (!['album', 'vorschau', 'reise', 'einstellungen', 'ueber', 'impressum', 'datenschutz'].includes(ziel) && location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');
-  DATEN = (await datenLaden()) || DATEN;
+  const laden = datenLaden();
+  let da = await Promise.race([laden, new Promise(ok => setTimeout(ok, 1200, 'spaeter'))]);
+  const spaeter = da === 'spaeter';
+  if (spaeter) da = null;
+  app.leer = !da;
+  DATEN = da || DATEN;
+  // ohne Daten führt ein Link auf ein Album oder eine Route erst ins Leere: nach dem Laden dorthin
+  const direkt = app.leer && ['album', 'reise'].includes(ziel) ? location.hash : '';
+  if (direkt) history.replaceState(null, '', '#/');
   // gemerkte Person nur, wenn es sie (noch) gibt
   const gemerkt = Number(speicher.lies('person'));
   app.person = personenListe().some(p => p.id === gemerkt) ? gemerkt : null;
@@ -3392,18 +3549,27 @@ async function start() {
   addEventListener('hashchange', route);
   // Web-App kommt aus dem Hintergrund zurück: neue Inhalte (z. B. von anderen Personen) nachladen
   document.addEventListener('visibilitychange', async () => {
-    if (document.hidden || app.unterseite || app.album || app.aktion) return;
-    try {
-      const neu = await datenLaden();
-      if (neu && neu.erzeugt && neu.erzeugt !== DATEN.erzeugt) location.reload();
-      else ungesehenLaden();
-    } catch { /* später erneut */ }
+    if (document.hidden) return;
+    versionPruefen(true);
+    if (app.leer || NETZ.grund) { netzPruefen(); return; }
+    if (app.unterseite || app.album || app.aktion) return;
+    const neu = await datenLaden();
+    netzZeigen();
+    if (neu && !NETZ.grund && neu.erzeugt && neu.erzeugt !== DATEN.erzeugt) location.reload();
+    else ungesehenLaden();
   });
+  addEventListener('online', () => netzPruefen());
+  addEventListener('offline', () => netzPruefen());
+  setInterval(() => { if (!document.hidden && NETZ.grund) netzPruefen(); }, 10000);
   await route();
+  app.direkt = direkt;
+  netzZeigen(spaeter ? 'laedt' : NETZ.grund);
+  if (spaeter) netzPruefen(laden);
+  if (NETZ.hinweis) { hinweisZeigen(NETZ.hinweis, true); NETZ.hinweis = ''; }
   ungesehenLaden();
-  // Mitteilungen: Service Worker aktuell halten; fällige Benachrichtigungen anstoßen
-  if ('serviceWorker' in navigator && app.besitzer) navigator.serviceWorker.register('sw.js').then(pushZuordnen).catch(() => {});
-  const puls = () => { if (!document.hidden) fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); };
+  // Service Worker: Grundgerüst ohne Internet und Mitteilungen
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pufferAn(); return pushZuordnen(); }).catch(() => {});
+  const puls = () => { if (!document.hidden) { fetch('admin/api.php?aktion=puls', { cache: 'no-store' }).catch(() => {}); versionPruefen(); } };
   setTimeout(puls, 2500);
   setInterval(puls, 180000); // solange die Seite offen ist, gehen fällige Mitteilungen auch später noch raus
 }

@@ -69,6 +69,9 @@ jobs:
           v="${GITHUB_SHA::7}"
           sed -i "s/?v=dev/?v=$v/g" website/index.html
           grep -c "?v=$v" website/index.html
+          # der Service Worker trägt dieselbe Version: Grundgerüst ohne Internet und Erkennen neuer Fassungen
+          sed -i "s/^const VERSION = 'dev';/const VERSION = '$v';/" website/sw.js
+          grep -c "VERSION = '$v'" website/sw.js
 
       - name: lftp installieren
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.zertifikat) }}
@@ -94,6 +97,9 @@ jobs:
           FTP_SERVER="${FTP_SERVER#*://}"; FTP_SERVER="${FTP_SERVER%%/*}"
           probe=""; [ "$PROBELAUF" = "true" ] && probe="--dry-run" && echo "Probelauf: es wird nichts verändert."
           debug=""; [ "$AUSFUEHRLICH" = "true" ] && debug="debug 3;"
+          # Startseite und Service Worker zuletzt: erst dann gilt die neue Fassung, und alles andere liegt schon bereit
+          zuletzt="put -O . website/index.html; put -O . website/sw.js;"
+          [ "$PROBELAUF" = "true" ] && zuletzt=""
           lftp -c "$debug
             set ftp:ssl-force true; set ftp:ssl-protect-data true;
             set net:max-retries 3; set net:reconnect-interval-base 5; set net:timeout 30;
@@ -105,5 +111,7 @@ jobs:
               --exclude-glob .git* \
               --exclude-glob storage/ --exclude-glob media/ --exclude-glob data/ \
               --exclude-glob _technik-test/ --exclude-glob technik-test.php \
-              website/ ."
+              --exclude ^index\\.html\$ --exclude ^sw\\.js\$ \
+              website/ .;
+            $zuletzt"
           echo "Fertig."
