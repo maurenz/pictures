@@ -126,7 +126,34 @@ function geaenderte_felder(array $alt, array $neu, array $felder): array
     return array_values(array_filter($felder, fn($k) => json_encode($alt[$k] ?? null) !== json_encode($neu[$k] ?? null)));
 }
 
-/** Neueste zuerst. $filter: konto (id), vorgang, ereignisse (Liste), vor (Zeitstempel zum Weiterblättern) */
+/** Suche: JSON-Liste je Wort [wort, passende Ereignisse, passende Statuswerte] – deutsche Namen kennt nur die Oberfläche */
+function protokoll_suchworte(string $json): array
+{
+    $aus = [];
+    foreach (array_slice((array) json_decode($json, true), 0, 8) as $w) {
+        if (is_array($w) && is_string($w[0] ?? null) && $w[0] !== '') {
+            $aus[] = [mb_strtolower(mb_substr($w[0], 0, 100)), array_filter((array) ($w[1] ?? []), 'is_string'), array_filter((array) ($w[2] ?? []), 'is_string')];
+        }
+    }
+    return $aus;
+}
+
+/** Jedes Wort muss irgendwo im Eintrag vorkommen: Ereignis, Zeit oder Wert eines beliebigen Feldes */
+function protokoll_passt(array $e, array $worte): bool
+{
+    $werte = [];
+    array_walk_recursive($e, function ($v) use (&$werte) { $werte[] = is_bool($v) ? ($v ? 'ja' : 'nein') : (string) $v; });
+    $z = (string) $e['zeit'];
+    $text = mb_strtolower(implode("\n", $werte) . "\n" . substr($z, 8, 2) . '.' . substr($z, 5, 2) . '.' . substr($z, 0, 4) . ' ' . substr($z, 11, 8));
+    foreach ($worte as [$wort, $ereignisse, $status]) {
+        if (!str_contains($text, $wort) && !in_array($e['ereignis'] ?? '', $ereignisse, true) && !array_intersect($status, $werte)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Neueste zuerst. $filter: konto (id), vorgang, ereignisse (Liste), suche (Wörter), vor (Zeitstempel zum Weiterblättern) */
 function protokoll_lesen(array $filter, int $anzahl): array
 {
     $dateien = glob(PROTOKOLL_ORDNER . '/*.log') ?: [];
@@ -140,7 +167,8 @@ function protokoll_lesen(array $filter, int $anzahl): array
                 || (!empty($filter['konto']) && (int) ($e['konto'] ?? 0) !== (int) $filter['konto'])
                 || (!empty($filter['vorgang']) && ($e['vorgang'] ?? '') !== $filter['vorgang'])
                 || (!empty($filter['ereignisse']) && !in_array($e['ereignis'] ?? '', $filter['ereignisse'], true))
-                || (!empty($filter['vor']) && strcmp((string) $e['zeit'], (string) $filter['vor']) >= 0)) {
+                || (!empty($filter['vor']) && strcmp((string) $e['zeit'], (string) $filter['vor']) >= 0)
+                || (!empty($filter['suche']) && !protokoll_passt($e, $filter['suche']))) {
                 continue;
             }
             $aus[] = $e;

@@ -345,14 +345,15 @@ function album_sichtbar(array $a, ?array $freigabe = null): bool
 
 const VERKEHR = ['', 'flug', 'zug', 'auto', 'faehre', 'bus', 'rad', 'fuss'];
 
-/** Reise öffentlich (Online) oder in der Besitzeransicht; Entwürfe sonst nicht */
+/** Route öffentlich (Online), in der Besitzeransicht oder „Mit Link“ in einer Freigabe, die sie enthält; Entwürfe sonst nicht */
 function reise_sichtbar(array $r, ?array $freigabe = null): bool
 {
     if (empty($r['stopps'])) {
         return false;
     }
     return ($r['status'] ?? '') === 'online' || !empty($freigabe['alle'])
-        || (!empty($freigabe['nutzer']) && (int) ($r['nutzer'] ?? 0) === (int) $freigabe['nutzer']);
+        || (!empty($freigabe['nutzer']) && (int) ($r['nutzer'] ?? 0) === (int) $freigabe['nutzer'])
+        || ($freigabe !== null && ($r['status'] ?? '') === 'link' && in_array((int) $r['nr'], array_map('intval', $freigabe['reisen'] ?? []), true));
 }
 
 /** Reise für die Website; verknüpfte Alben nur, wenn sie in diesem Export sichtbar sind */

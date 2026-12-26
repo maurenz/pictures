@@ -439,7 +439,7 @@ html.reise-offen { overflow: hidden; }
 .g-ziel { fill: rgba(255, 106, 19, .1); stroke: var(--orange); stroke-width: 3; }
 .g-punkt { fill: rgba(255, 106, 19, .55); stroke: #fff; stroke-width: 2; }
 .g-spur { fill: none; stroke: var(--orange); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.g-welle { fill: none; stroke: var(--orange); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.g-welle { fill: none; stroke: var(--orange); stroke-width: 2; opacity: 0; }
 .g-halten-grund { fill: none; stroke: #fff; stroke-width: 7; opacity: .85; }
 .g-halten { fill: none; stroke: var(--orange); stroke-width: 4; stroke-dasharray: 100; }
 .g-linie, .g-kontur { fill: none; stroke: var(--orange); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
