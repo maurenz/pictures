@@ -26,7 +26,7 @@ const SCHACHTEL = `<svg viewBox="0 0 240 200" aria-hidden="true">
 
 // Sperre: vor diesem Zeitpunkt zeigt das geöffnete Geschenk nur „Verfügbar ab 24.“ und schließt sich wieder.
 // Danach öffnet es ganz normal (keine Änderung nötig).
-const FREI_AB = Date.parse('2026-12-24T21:00:00+01:00');
+const FREI_AB = Date.parse('2026-12-24T18:00:00+01:00');
 const gesperrt = () => Date.now() < FREI_AB;
 
 function element(tag, klasse, html) {
@@ -61,11 +61,11 @@ export function geschenkZeigen() {
   knopf.setAttribute('aria-label', 'Geschenk öffnen');
   // zweiter Screen zwischen Deckel und Schachtel, solange gesperrt
   const bald = element('div', 'geschenk-bald');
-  bald.innerHTML = '<p class="bald-vor">Verfügbar ab</p><p class="bald-zahl">24<span>.</span></p><p class="bald-nach">Dezember, 21 Uhr</p>';
+  bald.innerHTML = '<p class="bald-vor">Verfügbar ab</p><p class="bald-zahl">24<span>.</span></p><p class="bald-nach">Dezember, 18 Uhr</p>';
   bald.setAttribute('aria-hidden', 'true');
   const el = element('div', 'geschenk');
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', gesperrt() ? 'Ein Geschenk, verfügbar ab 24. Dezember, 21 Uhr' : 'Ein Geschenk');
+  el.setAttribute('aria-label', gesperrt() ? 'Ein Geschenk, verfügbar ab 24. Dezember, 18 Uhr' : 'Ein Geschenk');
   el.append(bald, grundOben, grundUnten, unten, oben, hinweis, knopf);
   el.classList.toggle('mit-bald', gesperrt());
   document.body.append(el);
