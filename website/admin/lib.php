@@ -825,6 +825,8 @@ Die Website wird bei der netcup GmbH, Daimlerstraße 25, 76185 Karlsruhe, gehost
 
 Wenn Sie in der Albumansicht die dunkle Darstellung wählen, wird diese Einstellung ausschließlich in Ihrem Browser gespeichert (localStorage) und nicht an den Server übertragen. Sie können sie jederzeit über die Browsereinstellungen löschen.
 
+Damit die Website auch ohne Internet startet, speichert Ihr Browser ihre Programmdateien. Haben Sie sie als App installiert, werden zusätzlich die Albenliste und zuletzt angesehene Fotos auf Ihrem Gerät gespeichert, längstens 30 Tage. Diese Daten verlassen Ihr Gerät nicht. Abmelden oder das Löschen der App entfernt sie.
+
 5. Kontakt per E-Mail
 
 Wenn Sie mir eine E-Mail schreiben, verarbeite ich Ihre Angaben ausschließlich zur Bearbeitung Ihrer Anfrage (Art. 6 Abs. 1 lit. b bzw. f DSGVO) und lösche sie, sobald sie nicht mehr erforderlich sind.
