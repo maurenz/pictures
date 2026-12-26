@@ -131,9 +131,6 @@ Schrift Urbanist (nur serifenlos), Akzentfarbe Orange (#ff6a13). Kein SEO, `noin
   Tipp). Gedrückt halten (420 ms) → `.stopps.sortieren` klappt alle Karten auf Nummer+Name, gehaltene Karte schief,
   Umsortieren per Ziehen (`stoppSortierbar`). Globus: `.gpunkt.hinten`/`.glabel.hinten` ohne Übergang, Einblend-
   Animation nur für sichtbare Punkte (sonst schimmern Punkte der Rückseite kurz durch).
-- **Vorübergehend (Weihnachten 2026):** Geschenk-Startbild für nicht Angemeldete (`src/geschenk.js`, `src/geschenk.css`,
-  Import + Aufruf in `app.js`, Zeile in `build.sh`; alles mit „WEIHNACHTEN 2026“ markiert). Rückbau: diesen Commit
-  mit `git revert` zurücknehmen oder auf Branch `vor-weihnachtsgeschenk` zurückgehen.
 - Login: E-Mail + Passwort je Konto, Einrichtung (ohne Konten) nur mit Einrichtungscode, CSRF-Token im Header `X-CSRF`,
   Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, Sperre nach 5 Fehlversuchen für 15 Minuten.
 - Kopfzeilen und CSP in `website/.htaccess`. Keine externen Quellen auf der öffentlichen Seite (Schrift lokal).
