@@ -1,27 +1,26 @@
 /* WEIHNACHTEN 2026 · vorübergehend (siehe src/geschenk.js zum Rückbau) */
 html.mit-geschenk, html.mit-geschenk body { overflow: hidden; }
 .geschenk { --p: 0; position: fixed; inset: 0; z-index: 100; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.geschenk-teil { position: absolute; left: 0; right: 0; will-change: transform; }
-/* Ebenen: weiße Flächen, Schachtel, Deckel, Hinweis – keine Fläche verdeckt eine Zeichnung */
-.geschenk-teil.grund { z-index: 1; background: var(--weiss); }
-.geschenk-unten { z-index: 2; }
-.geschenk-oben { z-index: 3; }
-.geschenk-hinweis, .geschenk-knopf { z-index: 4; }
+.geschenk-teil { position: absolute; left: 0; right: 0; background: var(--weiss); will-change: transform; }
+/* Deckel liegt über der Schachtel: beim Kippen und Wackeln nicht von ihr abgeschnitten */
+.geschenk-oben { z-index: 2; }
+.geschenk-unten { z-index: 1; }
+.geschenk-hinweis, .geschenk-knopf { z-index: 3; }
 .geschenk-oben {
   top: 0; height: var(--naht, 50vh);
   transform: translateY(calc(var(--p) * -42vh));
+  box-shadow: 0 calc(var(--p) * 14px) calc(var(--p) * 34px) rgba(0, 0, 0, calc(var(--p) * .16));
 }
-.geschenk-oben.grund { box-shadow: 0 calc(var(--p) * 14px) calc(var(--p) * 34px) rgba(0, 0, 0, calc(var(--p) * .16)); }
 .geschenk-unten {
   top: var(--naht, 50vh); bottom: -2px;
   transform: translateY(calc(var(--p) * 42vh));
+  box-shadow: 0 calc(var(--p) * -14px) calc(var(--p) * 34px) rgba(0, 0, 0, calc(var(--p) * .16));
 }
-.geschenk-unten.grund { box-shadow: 0 calc(var(--p) * -14px) calc(var(--p) * 34px) rgba(0, 0, 0, calc(var(--p) * .16)); }
-.geschenk-deckel, .geschenk-schachtel { position: absolute; left: calc(50% - var(--breite, 260px) / 2); width: var(--breite, 260px); will-change: transform; }
+.geschenk-deckel, .geschenk-schachtel { position: absolute; left: 50%; width: var(--breite, 260px); will-change: transform; }
 .geschenk-deckel svg, .geschenk-schachtel svg { display: block; width: 100%; height: auto; overflow: visible; }
 /* Deckel hebt ab und kippt, Schachtel wächst nach unten mit */
-.geschenk-deckel { bottom: 0; transform-origin: 50% 100%; transform: translateY(calc(var(--p) * -40px)) rotate(calc(var(--p) * -9deg)) scale(calc(1 + var(--p) * .45)); }
-.geschenk-schachtel { top: 0; transform-origin: 50% 0; transform: scale(calc(1 + var(--p) * .45)); }
+.geschenk-deckel { bottom: 0; transform-origin: 50% 100%; transform: translateX(-50%) translateY(calc(var(--p) * -40px)) rotate(calc(var(--p) * -9deg)) scale(calc(1 + var(--p) * .45)); }
+.geschenk-schachtel { top: 0; transform-origin: 50% 0; transform: translateX(-50%) scale(calc(1 + var(--p) * .45)); }
 .geschenk .flaeche { fill: var(--weiss); }
 .geschenk .band { fill: var(--orange); }
 .geschenk .linie { fill: none; stroke: var(--schwarz); stroke-width: 2.4; stroke-linejoin: round; }
@@ -31,7 +30,7 @@ html.mit-geschenk, html.mit-geschenk body { overflow: hidden; }
 .geschenk.auf { pointer-events: none; }
 .geschenk.auf .geschenk-oben { transform: translateY(-110%); transition: transform .6s var(--ease); }
 .geschenk.auf .geschenk-unten { transform: translateY(110%); transition: transform .6s var(--ease); }
-.geschenk.auf .geschenk-deckel { transform: translateY(-60px) rotate(-16deg) scale(1.5); transition: transform .6s var(--ease); }
+.geschenk.auf .geschenk-deckel { transform: translateX(-50%) translateY(-60px) rotate(-16deg) scale(1.5); transition: transform .6s var(--ease); }
 /* Hinweis unten, verschwindet beim Ziehen */
 .geschenk-hinweis {
   position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 34px); margin: 0;
@@ -51,10 +50,10 @@ html.mit-geschenk, html.mit-geschenk body { overflow: hidden; }
 }
 
 /* Zweiter Screen bis 24.12., 18 Uhr: liegt zwischen Deckel und Schachtel statt der Website */
-.geschenk-bald { position: absolute; inset: 0; z-index: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: var(--weiss); text-align: center; }
+.geschenk-bald { position: absolute; inset: 0; z-index: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: var(--weiss); text-align: center; opacity: calc(var(--p) * 1.6); }
 .geschenk.mit-bald .geschenk-bald { display: flex; }
 .geschenk-bald p { margin: 0; }
 .bald-vor { font-size: 17px; letter-spacing: .02em; color: var(--grau); }
-.bald-zahl { font-size: min(46vw, 260px); font-weight: 200; line-height: .9; letter-spacing: -.04em; color: var(--schwarz); }
+.bald-zahl { font-size: min(46vw, 260px); font-weight: 200; line-height: .9; letter-spacing: -.04em; color: var(--schwarz); transform: scale(calc(.86 + var(--p) * .14)); }
 .bald-zahl span { color: var(--orange); }
 .bald-nach { margin-top: 6px !important; font-size: 15px; color: var(--grau); }

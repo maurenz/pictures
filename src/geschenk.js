@@ -45,9 +45,6 @@ export function geschenkZeigen() {
   if (angemeldet || schonOffen || !document.body) return;
 
   const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // weiße Flächen und Zeichnungen getrennt: sonst verdeckt die Fläche der einen Hälfte beim Wackeln die andere
-  const grundOben = element('div', 'geschenk-teil geschenk-oben grund');
-  const grundUnten = element('div', 'geschenk-teil geschenk-unten grund');
   const oben = element('div', 'geschenk-teil geschenk-oben');
   const unten = element('div', 'geschenk-teil geschenk-unten');
   const deckel = element('div', 'geschenk-deckel', DECKEL);
@@ -66,8 +63,7 @@ export function geschenkZeigen() {
   const el = element('div', 'geschenk');
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', gesperrt() ? 'Ein Geschenk, verfügbar ab 24. Dezember, 18 Uhr' : 'Ein Geschenk');
-  el.append(bald, grundOben, grundUnten, unten, oben, hinweis, knopf);
-  el.classList.toggle('mit-bald', gesperrt());
+  el.append(bald, oben, unten, hinweis, knopf);
   document.body.append(el);
   document.documentElement.classList.add('mit-geschenk');
 
@@ -130,7 +126,7 @@ export function geschenkZeigen() {
     if (!start || e.pointerId !== start.id) return;
     start = null;
     el.classList.remove('zieht');
-    if (e.type === 'pointerup' && e.clientY <= innerHeight / 3 && !el.classList.contains('mit-bald')) oeffnen();
+    if (e.type === 'pointerup' && e.clientY <= innerHeight / 3 && !gesperrt()) oeffnen();
     else setzen(0, true); // zurückfedern (oder noch gesperrt)
   };
   el.addEventListener('pointerup', los);
