@@ -126,6 +126,10 @@
 @media (min-width: 600px) { .vw .raster { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .vw .kachel { position: relative; aspect-ratio: 2 / 3; background: #eee; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .vw .kachel img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+/* Foto wird gehalten: es gibt langsam nach, nach einer Sekunde löst es sich */
+.vw .kachel[data-nr] { -webkit-touch-callout: none; touch-action: pan-y; }
+.vw .kachel.haelt-an img { scale: .93; transition: scale .8s ease-out .2s; }
+.vw .kachel img { transition: scale .2s ease; }
 .vw .kachel.zieht, .vw .kachel.landet { z-index: 5; }
 .vw .kachel.zieht { box-shadow: 0 12px 28px rgba(0, 0, 0, .28); }
 .vw .kachel { transition: box-shadow .2s ease; }
@@ -177,6 +181,8 @@
 .vw .speicher-ring[data-stand="fehler"] .r-fehler, .vw .speicher-ring[data-stand="fehlt"] .r-fehler { opacity: 1; }
 @keyframes ring-kreis { to { transform: rotate(360deg); } }
 @keyframes ring-haken { from { stroke-dashoffset: 100; } }
+.vw .speicher-ring.angekommen .r-grund { transition: none; }
+.vw .speicher-ring.angekommen[data-stand="fertig"] .r-haken { animation: none; }
 @media (prefers-reduced-motion: reduce) { .vw .speicher-ring[data-stand="laeuft"] .r-bogen { animation-duration: 3s; } .vw .speicher-ring[data-stand="fertig"] .r-haken { animation: none; } }
 .vw .knopf.hell { background: #fff; color: var(--schwarz); border: 1px solid var(--schwarz); }
 .vw .knopf.hell:hover { background: #f3f3f3; }
